@@ -1,3 +1,3 @@
-name,name_ar,desc,desc_ar,price,price_usd,compare_at_price,compare_at_price_usd,material,category,pic,pics,variants,customization,size,badge,in_stock,featured
-Gold Layered Bracelet Stack (Set of 5),,A mix of gold chains with clover charms.,,400,,450,,Stainless steel,bracelets,bracelet-stack.jpg,,,,,Offer,yes,yes
-Custom Name Necklace,,Your name on a necklace.,,,,,,Stainless steel,custom-name-necklaces,name-necklace.jpg,,silver|gold,text:Name on necklace,,,yes,yes
+name,name_ar,desc,desc_ar,price,price_usd,compare_at_price,compare_at_price_usd,material,gender,tags,category,pic,pics,variants,customization,size,badge,in_stock,featured
+Gold Layered Bracelet Stack (Set of 5),,A mix of gold chains with clover charms.,,400,,450,,Stainless steel,women,jewelry|bracelet|gold|layered|stacking|clover|set|gift|everyday,bracelets,bracelet-stack.jpg,,,,,Offer,yes,yes
+Custom Name Necklace,,Your name on a necklace.,,,,,,Stainless steel,unisex,jewelry|necklace|gold|silver|personalized|name|gift,custom-name-necklaces,name-necklace.jpg,,silver|gold,text:Name on necklace,,,yes,yes

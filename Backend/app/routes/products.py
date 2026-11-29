@@ -14,7 +14,11 @@ async def list_products(
     category: Optional[str] = Query(None, description="Category slug, e.g. rings"),
     group: Optional[str] = Query(None, description="jewelry or perfumes"),
     featured: Optional[bool] = None,
+    gender: Optional[str] = Query(None, description="women, men or unisex"),
+    material: Optional[str] = Query(None, description="e.g. stainless steel"),
+    sort: str = Query("newest", description="newest, price_asc, price_desc, best_selling"),
     q: Optional[str] = Query(None, description="Search in name"),
+    tag: Optional[str] = Query(None, description="Only products with this tag"),
     limit: int = Query(50, ge=1, le=200),
     skip: int = Query(0, ge=0),
 ):
@@ -26,17 +30,28 @@ async def list_products(
         filters["category"] = {"$in": slugs}
     if featured is not None:
         filters["featured"] = featured
+    if gender:
+        filters["gender"] = gender
+    if material:
+        filters["material"] = {"$regex": material, "$options": "i"}
+    if tag:
+        filters["tags"] = tag.strip().lower()
     if q:
         filters["$or"] = [
             {"name": {"$regex": q, "$options": "i"}},
             {"name_ar": {"$regex": q, "$options": "i"}},
         ]
-    items = await Product.find(filters).sort("-created_at").skip(skip).limit(limit).to_list()
+    order = {
+        "newest": ["-created_at"],
+        "price_asc": ["+price", "-created_at"],
+        "price_desc": ["-price", "-created_at"],
+        "best_selling": ["-sold_count", "-created_at"],
+    }.get(sort, ["-created_at"])
+    items = await Product.find(filters).sort(*order).skip(skip).limit(limit).to_list()
     return [product_out(p) for p in items]
 
 
-@router.get("/{product_id}", response_model=ProductOut)
-async def get_product(product_id: str):
+async def _load(product_id: str) -> Product:
     try:
         oid = PydanticObjectId(product_id)
     except Exception:
@@ -44,4 +59,26 @@ async def get_product(product_id: str):
     product = await Product.get(oid)
     if not product or not product.is_active:
         raise HTTPException(404, "Product not found")
-    return product_out(product)
+    return product
+
+
+@router.get("/{product_id}/related", response_model=List[ProductOut])
+async def related_products(product_id: str, limit: int = Query(4, ge=1, le=20)):
+    """'You may also like': ranked by shared tags, then same category, then same gender."""
+    base = await _load(product_id)
+    tags = set(base.tags)
+    others = await Product.find({"is_active": True, "_id": {"$ne": base.id}}).to_list()
+
+    def score(p: Product):
+        shared = len(tags & set(p.tags))
+        same_cat = p.category == base.category
+        same_gender = bool(base.gender) and p.gender in {base.gender, "unisex"}
+        return (shared * 3 + same_cat * 2 + same_gender, p.in_stock, p.sold_count)
+
+    ranked = sorted(others, key=score, reverse=True)
+    return [product_out(p) for p in ranked[:limit]]
+
+
+@router.get("/{product_id}", response_model=ProductOut)
+async def get_product(product_id: str):
+    return product_out(await _load(product_id))

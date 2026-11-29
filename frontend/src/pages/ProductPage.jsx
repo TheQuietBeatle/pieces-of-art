@@ -47,8 +47,23 @@ function ProductView({ product }) {
   const [custom, setCustom] = useState({});
   const [showErrors, setShowErrors] = useState(false);
   const [added, setAdded] = useState(false);
+  const [photo, setPhoto] = useState(0);
 
   const images = product.images?.length ? product.images : [product.image];
+
+  // Which photo belongs to a variant: the variant's own pic from the backend,
+  // otherwise a photo whose file name contains the variant name (e.g. "...-silver.jpg").
+  const photoFor = (v) => {
+    const own = product.variantStock?.find((x) => x.name?.toLowerCase() === v)?.pic;
+    const byPic = own ? images.indexOf(own) : -1;
+    if (byPic >= 0) return byPic;
+    return images.findIndex((src) => src.toLowerCase().includes(v));
+  };
+  const chooseVariant = (v) => {
+    setVariant(v);
+    const i = photoFor(v);
+    if (i >= 0) setPhoto(i);
+  };
   const price = formatPrice(product, currency);
   const compareAt = formatCompareAt(product, currency);
   const hasPrice = product.priceEGP != null;
@@ -102,7 +117,13 @@ function ProductView({ product }) {
 
       <section className="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:gap-12 lg:items-start">
         <div className="lg:col-span-6">
-          <ProductGallery images={images} name={product.name} badge={product.badge} />
+          <ProductGallery
+            images={images}
+            name={product.name}
+            badge={product.badge}
+            active={photo}
+            onChange={setPhoto}
+          />
         </div>
 
         <div className="lg:col-span-6 flex flex-col gap-4 lg:gap-6">
@@ -134,7 +155,7 @@ function ProductView({ product }) {
           <OptionChips
             variants={product.variants}
             selected={variant}
-            onSelect={setVariant}
+            onSelect={chooseVariant}
             material={product.material}
           />
 
@@ -178,7 +199,7 @@ function ProductView({ product }) {
         </div>
       </section>
 
-      <RelatedProducts category={category} excludeId={product.id} />
+      <RelatedProducts product={product} />
 
       {/* mobile sticky add-to-cart bar + spacer so it doesn't cover the footer */}
       <div className="h-16 lg:hidden" aria-hidden="true" />

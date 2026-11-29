@@ -6,7 +6,7 @@ Run from the Backend folder:
 
 Columns (only name and price are required; see products_template.csv):
     name, name_ar, desc, desc_ar, price, price_usd, compare_at_price,
-    compare_at_price_usd, material, category, pic, pics, variants,
+    compare_at_price_usd, material, gender, tags, category, pic, pics, variants,
     customization, size, badge, in_stock, featured
   - price      EGP. price_usd is set separately (not converted).
                Leave price empty if it isn't decided yet ("price on request").
@@ -15,9 +15,12 @@ Columns (only name and price are required; see products_template.csv):
   - pic        a web link, OR just a file name placed in Backend\images
   - pics       extra photos, separated by |
   - variants   e.g.  silver|gold   or with stock  silver:5|gold:3
+               add a photo per option with @   silver@star-silver.jpg|gold:3@star-gold.jpg
   - in_stock / featured   yes or no
   - compare_at_price       old EGP price, shown crossed out (e.g. 450 when on offer for 400)
   - material               e.g. Stainless steel
+  - gender                 women, men or unisex
+  - tags                   words for "you may also like", separated by |  e.g. gold|layered|gift
   - customization          what the customer fills in, separated by |
                            text:Name on necklace   or   image:Upload your photo
 A row whose name already exists updates that product instead of adding a copy.
@@ -65,9 +68,25 @@ def photo(v):
 def variants(v):
     out = []
     for part in filter(None, (p.strip() for p in text(v).split("|"))):
+        part, _, pic = part.partition("@")
         name, _, stock = part.partition(":")
-        out.append(Variant(name=name.strip().lower(), stock=int(stock) if stock.strip() else None))
+        out.append(
+            Variant(
+                name=name.strip().lower(),
+                stock=int(stock) if stock.strip() else None,
+                pic=photo(pic) or None,
+            )
+        )
     return out
+
+
+def gender(v, n):
+    g = text(v).lower()
+    if g in {"women", "men", "unisex"}:
+        return g
+    if g:
+        print(f"Row {n}: gender '{g}' ignored (use women, men or unisex).")
+    return None
 
 
 def customizations(v):
@@ -125,6 +144,8 @@ async def main():
                 compare_at_price=num(row.get("compare_at_price")),
                 compare_at_price_usd=num(row.get("compare_at_price_usd")),
                 material=text(row.get("material")) or None,
+                gender=gender(row.get("gender"), n),
+                tags=sorted({t.strip().lower() for t in text(row.get("tags")).split("|") if t.strip()}),
                 customizations=customizations(row.get("customization")),
                 category=category,
                 pic=pic,

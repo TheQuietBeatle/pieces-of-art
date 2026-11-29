@@ -38,8 +38,8 @@ export const sampleProducts = [
     desc: "Your name, or someone you love, in a delicate script pendant.",
     priceEGP: 650,
     priceUSD: 21,
-    image: "/images/cat_necklaces.jpg",
-    images: ["/images/cat_necklaces.jpg", "/images/product_diamond_necklace.jpg"],
+    image: "/images/star-necklace-gold.jpg",
+    images: ["/images/star-necklace-gold.jpg", "/images/star-necklace-silver.jpg", "/images/custom-name-necklace.jpg"],
     variants: ["silver", "gold"],
     customizations: [
       { key: "name_on_necklace", type: "text", label: "Name on the necklace", required: true, max_length: 12 },

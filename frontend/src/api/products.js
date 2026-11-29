@@ -23,6 +23,10 @@ export function toCardProduct(p) {
     badge: p.badge,
     inStock: p.in_stock,
     featured: p.featured,
+    gender: p.gender, // optional; the shop page falls back to the men/women perfume categories
+    createdAt: p.created_at,
+    tags: p.tags || [], // used by "You may also like"
+    soldCount: p.sold_count, // for "Best Selling" sort (backend: count of units in orders)
   };
 }
 
@@ -47,4 +51,10 @@ export async function fetchProduct(id) {
 
 export async function fetchCategories(group) {
   return getJSON(`/api/categories${group ? `?group=${group}` : ""}`);
+}
+
+// "You may also like": ranked by the backend (shared tags, category, gender, stock, sales).
+export async function fetchRelated(id, limit = 4) {
+  const data = await getJSON(`/api/products/${id}/related?limit=${limit}`);
+  return data.map(toCardProduct);
 }

@@ -36,6 +36,7 @@ export default function Header({ onMenuOpen }) {
             <Menu size={24} />
           </button>
           <nav className="hidden lg:flex items-center gap-8" aria-label="Primary categories">
+            <Link to="/shop" className={navLink}>Shop All</Link>
             <Link to="/shop/jewelry" className={navLink}>Jewelry</Link>
             <Link to="/shop/perfumes" className={navLink}>Perfumes</Link>
           </nav>

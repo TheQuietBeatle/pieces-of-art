@@ -59,6 +59,13 @@ export default function MobileDrawer({ open, onClose }) {
           </div>
 
           <nav className="flex flex-col gap-5" aria-label="Mobile categories">
+            <Link
+              to="/shop"
+              onClick={onClose}
+              className="font-headline text-headline-sm text-on-onyx hover:text-diamond-teal"
+            >
+              All Products
+            </Link>
             {menu.map((group, i) => (
               <div
                 key={group.title}

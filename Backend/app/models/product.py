@@ -37,6 +37,9 @@ class Product(Document):
     compare_at_price: Optional[float] = None  # old EGP price shown crossed out when on offer
     compare_at_price_usd: Optional[float] = None
     material: Optional[str] = None  # e.g. "Stainless steel"
+    gender: Optional[Literal["women", "men", "unisex"]] = None
+    tags: List[str] = Field(default_factory=list)  # lowercase words used for related products
+    sold_count: int = 0  # raised when orders are placed; drives "best selling"
     customizations: List[Customization] = Field(default_factory=list)
     name_ar: Optional[str] = None
     desc_ar: Optional[str] = None

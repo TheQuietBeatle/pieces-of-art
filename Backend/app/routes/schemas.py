@@ -24,6 +24,9 @@ class ProductOut(BaseModel):
     compare_at_price: Optional[float] = None
     compare_at_price_usd: Optional[float] = None
     material: Optional[str] = None
+    gender: Optional[str] = None
+    tags: List[str] = []
+    sold_count: int = 0
     customizations: List[Customization] = []
     name_ar: Optional[str] = None
     desc_ar: Optional[str] = None

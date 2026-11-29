@@ -54,7 +54,10 @@ function ImageField({ field, value, onChange, showErrors }) {
   const missing = showErrors && field.required && !value;
 
   useEffect(() => {
-    if (!(value instanceof File)) return setPreview(null);
+    if (!(value instanceof File)) {
+      setPreview(null);
+      return;
+    }
     const url = URL.createObjectURL(value);
     setPreview(url);
     return () => URL.revokeObjectURL(url);

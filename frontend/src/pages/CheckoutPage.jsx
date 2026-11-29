@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ImagePlus } from "lucide-react";
 import Breadcrumb from "../components/product/Breadcrumb";
@@ -57,8 +57,9 @@ export default function CheckoutPage() {
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [busy, setBusy] = useState(false);
+  const placed = useRef(false); // order went through: don't bounce to /cart when the bag empties
 
-  if (!cart.length) return <Navigate to="/cart" replace />;
+  if (!cart.length) return placed.current ? null : <Navigate to="/cart" replace />;
 
   const { subtotal, unpriced } = cartTotals(cart, byId, currency);
   const set = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -119,6 +120,7 @@ export default function CheckoutPage() {
         payment: "cod",
         promo_code: form.promo.trim() || null,
       });
+      placed.current = true;
       navigate(`/order/${res.number ?? res.id}`, { replace: true, state: { order: res, name: form.name.trim() } });
       clearCart();
     } catch (e) {

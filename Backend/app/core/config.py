@@ -13,6 +13,14 @@ class Settings(BaseSettings):
     MONGODB_DB: str = "pieces_of_art"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Admin dashboard. Set ADMIN_PASSWORD in .env; admin login is disabled while it is empty.
+    ADMIN_PASSWORD: str = ""
+    # Signs admin login tokens. If empty, a random one is made at startup
+    # (then admins must log in again after every server restart).
+    JWT_SECRET: str = ""
+    ADMIN_TOKEN_HOURS: int = 12
+    MAX_UPLOAD_MB: int = 8
+
 
 settings = Settings()
 IMAGES_DIR = BACKEND_DIR / "images"

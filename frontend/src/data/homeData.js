@@ -71,6 +71,6 @@ export const newArrivals = [
 ];
 
 export const contactLinks = {
-  instagram: "https://instagram.com/", // TODO: real handle
-  whatsapp: "https://wa.me/20XXXXXXXXXX", // TODO: real number
+  instagram: "https://www.instagram.com/pieces._of_.art/", 
+  whatsapp: "https://wa.me/+201206860607", 
 };

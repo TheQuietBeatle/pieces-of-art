@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Menu, Search, Heart, ShoppingBag } from "lucide-react";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/logo-light.png";
 import { useShopStore } from "../../store/useShopStore";
 
 const iconBtn =
@@ -24,7 +24,7 @@ export default function Header({ onMenuOpen }) {
 
   return (
     <header className="bg-onyx text-on-onyx sticky top-0 z-30 border-b border-diamond-teal/40">
-      <div className="max-w-7xl mx-auto px-4 py-3 lg:px-8 lg:py-3.5 grid grid-cols-3 items-center">
+      <div className="max-w-7xl mx-auto px-4 py-1.5 lg:px-8 lg:py-2 grid grid-cols-3 items-center">
         {/* left: hamburger on mobile, category links on desktop */}
         <div className="flex items-center">
           <button
@@ -44,7 +44,7 @@ export default function Header({ onMenuOpen }) {
 
         {/* center: logo */}
         <Link to="/" className="flex items-center justify-center" aria-label="Pieces of Art home">
-          <img src={logo} alt="Pieces of Art" className="h-11 lg:h-12 w-auto object-contain" />
+          <img src={logo} alt="Pieces of Art by Youanna" className="h-16 lg:h-20 w-auto object-contain" />
         </Link>
 
         {/* right: icons */}

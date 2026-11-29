@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
+import logo from "../../assets/logo-light.png";
 
 const menu = [
   {
@@ -47,7 +48,9 @@ export default function MobileDrawer({ open, onClose }) {
       <aside className="fixed inset-y-0 left-0 w-72 bg-onyx text-on-onyx z-50 p-6 flex flex-col justify-between border-r border-diamond-teal/40">
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between border-b border-stone/30 pb-4">
-            <span className="font-display text-display-sm text-on-onyx">Pieces of Art</span>
+            <Link to="/" onClick={onClose} aria-label="Pieces of Art home">
+              <img src={logo} alt="Pieces of Art by Youanna" className="h-16 w-auto object-contain" />
+            </Link>
             <button
               type="button"
               onClick={onClose}

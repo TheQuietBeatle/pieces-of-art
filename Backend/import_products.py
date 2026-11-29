@@ -49,6 +49,25 @@ def read_rows(path: Path):
         return [{(k or "").strip().lower(): v for k, v in r.items()} for r in csv.DictReader(f)]
 
 
+FRONT_IMAGES = Path(__file__).resolve().parent.parent / "frontend" / "public" / "images"
+API_IMAGES = Path(__file__).resolve().parent / "images"
+
+
+def file_ok(pic):
+    if not pic:
+        return False
+    if pic.startswith("/images/"):
+        return (FRONT_IMAGES / pic[len("/images/"):]).is_file()
+    if pic.startswith("/api/images/"):
+        return (API_IMAGES / pic[len("/api/images/"):]).is_file()
+    return pic.startswith(("http://", "https://"))
+
+
+def keep_working(new, old):
+    """Keep the current photo if the new one's file isn't there yet."""
+    return old if (old and file_ok(old) and not file_ok(new)) else new
+
+
 def text(v):
     return "" if v is None else str(v).strip()
 
@@ -159,6 +178,12 @@ async def main():
             )
             existing = await Product.find_one(Product.name == name)
             if existing:
+                data["pic"] = keep_working(data["pic"], existing.pic)
+                old_v = {v.name: v.pic for v in existing.variants}
+                for v in data["variants"]:
+                    v.pic = keep_working(v.pic, old_v.get(v.name))
+                if not any(file_ok(x) for x in data["pics"]) and any(file_ok(x) for x in existing.pics):
+                    data["pics"] = existing.pics
                 for k, v in data.items():
                     setattr(existing, k, v)
                 await existing.save()

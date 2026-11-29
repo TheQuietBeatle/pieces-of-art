@@ -2,3 +2,6 @@
 venv/
 __pycache__/
 *.pyc
+products-backup-*.json
+removed-*.json
+images/uploads/

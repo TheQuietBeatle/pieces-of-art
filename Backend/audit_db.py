@@ -2,7 +2,8 @@ r"""Check the database and (optionally) clean old photo links.
 
 Run from the Backend folder:
     venv\Scripts\python audit_db.py          (report only, changes nothing)
-    venv\Scripts\python audit_db.py --fix    (removes photo links that are web links or missing files)
+    venv\Scripts\python audit_db.py --fix    (removes photo links that are web links; photos whose
+                                             file is missing are only listed, so you can add the file)
 
 A photo link is kept only if it is a local path whose file exists:
     /images/<file>      -> frontend\public\images\<file>
@@ -23,6 +24,10 @@ BACKEND = Path(__file__).resolve().parent
 FRONT_IMAGES = BACKEND.parent / "frontend" / "public" / "images"
 API_IMAGES = BACKEND / "images"
 FIX = "--fix" in sys.argv
+
+
+def is_web(path):
+    return bool(path) and not path.startswith("/")
 
 
 def photo_ok(path):
@@ -64,6 +69,7 @@ async def main():
         prods = await Product.find_all().to_list()
         print(f"\nProducts ({len(prods)}):")
         seen = {}
+        missing_files = set()
         for p in prods:
             seen.setdefault(p.name.lower(), []).append(str(p.id))
             notes = []
@@ -85,16 +91,20 @@ async def main():
                 notes.append("no gender")
 
             changed = False
-            if not photo_ok(p.pic):
+            missing = [x for x in [p.pic, *p.pics, *(v.pic for v in p.variants)] if x and not is_web(x) and not photo_ok(x)]
+            if missing:
+                notes.append(f"{len(missing)} photo file(s) missing")
+                missing_files.update(missing)
+            if is_web(p.pic):
                 changes.append(f"'{p.name}': main photo removed ({p.pic})")
                 p.pic, changed = "", True
-            good = [x for x in p.pics if photo_ok(x)]
+            good = [x for x in p.pics if not is_web(x)]
             for x in set(p.pics) - set(good):
                 changes.append(f"'{p.name}': extra photo removed ({x})")
             if len(good) != len(p.pics):
                 p.pics, changed = good, True
             for v in p.variants:
-                if v.pic and not photo_ok(v.pic):
+                if is_web(v.pic):
                     changes.append(f"'{p.name}' {v.name}: option photo removed ({v.pic})")
                     v.pic, changed = None, True
             if not p.pic and p.pics:
@@ -112,6 +122,10 @@ async def main():
             if len(ids) > 1:
                 problems.append(f"Duplicate product name '{name}': {ids}")
 
+        if missing_files:
+            print(f"\nPhoto files to add to frontend\\public\\images ({len(missing_files)}):")
+            for x in sorted(missing_files):
+                print("  " + x.rsplit("/", 1)[-1])
         print("\nProblems:" if problems else "\nNo structural problems.")
         for x in problems:
             print("  - " + x)
@@ -120,7 +134,7 @@ async def main():
             for x in changes:
                 print("  - " + x)
         else:
-            print("\nAll photo links are local and the files exist.")
+            print("\nNo web photo links left." + ("" if missing_files else " All photo files exist."))
     finally:
         await close_db()
 

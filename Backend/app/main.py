@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import IMAGES_DIR, settings
 from app.core.db import close_db, connect_db
-from app.routes import categories, products
+from app.routes import admin, categories, orders, products
 
 
 @asynccontextmanager
@@ -33,6 +33,8 @@ app.mount("/api/images", StaticFiles(directory=IMAGES_DIR), name="images")
 
 app.include_router(categories.router)
 app.include_router(products.router)
+app.include_router(orders.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health")

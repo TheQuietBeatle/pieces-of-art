@@ -4,3 +4,4 @@ beanie>=1.26
 pydantic-settings>=2.3
 certifi
 openpyxl
+python-multipart

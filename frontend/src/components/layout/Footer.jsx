@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/logo-light.png";
 import { contactLinks } from "../../data/homeData";
 
 const linkClass =
@@ -10,8 +10,8 @@ export default function Footer() {
     <footer className="bg-onyx text-on-onyx border-t border-diamond-teal/40">
       <div className="max-w-7xl mx-auto px-6 py-8 lg:px-8 lg:py-12 flex flex-col items-center text-center gap-5 lg:gap-6">
         <div className="flex flex-col items-center gap-1">
-          <img src={logo} alt="Pieces of Art logo" className="h-16 lg:h-20 w-auto object-contain" />
-          <p className="font-display text-display-sm text-diamond-teal">Made with love</p>
+          <img src={logo} alt="Pieces of Art by Youanna" className="h-24 lg:h-28 w-auto object-contain" />
+          <p className="font-display text-display-sm text-amber-50">Made with love</p>
         </div>
 
         <nav

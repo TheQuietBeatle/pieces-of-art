@@ -1,0 +1,50 @@
+// Talks to the FastAPI backend. Vite proxies /api to http://localhost:8000 in dev.
+
+// Backend fields (pic, name, desc, price, price_usd...) -> the shape the UI components use.
+export function toCardProduct(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    nameAr: p.name_ar,
+    desc: p.desc,
+    descAr: p.desc_ar,
+    image: p.pic,
+    images: [p.pic, ...(p.pics || [])].filter(Boolean),
+    priceEGP: p.price,
+    priceUSD: p.price_usd,
+    compareAtEGP: p.compare_at_price, // old price, show crossed out when set
+    compareAtUSD: p.compare_at_price_usd,
+    material: p.material,
+    customizations: p.customizations || [], // [{ key, type: "text"|"image", label, required, max_length }]
+    category: p.category,
+    variants: p.variants?.length ? p.variants.map((v) => v.name) : undefined,
+    variantStock: p.variants || [],
+    size: p.size,
+    badge: p.badge,
+    inStock: p.in_stock,
+    featured: p.featured,
+  };
+}
+
+async function getJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} failed: ${res.status}`);
+  return res.json();
+}
+
+// params: { category, group, featured, q, limit, skip }
+export async function fetchProducts(params = {}) {
+  const qs = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
+  );
+  const data = await getJSON(`/api/products${qs.size ? `?${qs}` : ""}`);
+  return data.map(toCardProduct);
+}
+
+export async function fetchProduct(id) {
+  return toCardProduct(await getJSON(`/api/products/${id}`));
+}
+
+export async function fetchCategories(group) {
+  return getJSON(`/api/categories${group ? `?group=${group}` : ""}`);
+}

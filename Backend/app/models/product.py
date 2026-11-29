@@ -1,0 +1,55 @@
+from datetime import datetime, timezone
+from typing import List, Literal, Optional
+
+from beanie import Document, Indexed
+from pydantic import BaseModel, Field
+
+
+class Variant(BaseModel):
+    """A version of the same item, e.g. silver or gold."""
+
+    name: str  # "silver" | "gold" | ...
+    stock: Optional[int] = None  # None = not tracked
+    pic: Optional[str] = None  # optional photo for this variant
+
+
+class Customization(BaseModel):
+    """Something the customer fills in, e.g. the name on a necklace or a photo."""
+
+    key: str  # e.g. "name", "photo" (stored on the cart line / order)
+    type: Literal["text", "image"] = "text"
+    label: str  # shown to the customer, e.g. "Name on necklace"
+    label_ar: Optional[str] = None
+    required: bool = True
+    max_length: Optional[int] = None  # for text
+
+
+class Product(Document):
+    # --- core fields (what Oga asked for: id, pic, name, desc, price) ---
+    # id is MongoDB's own _id, returned to the frontend as "id".
+    name: str
+    desc: str = ""
+    pic: str = ""  # main photo: full URL or /api/images/<file>
+    price: Optional[float] = None  # EGP; None = price not set yet ("price on request")
+
+    # --- optional extras the shop needs ---
+    price_usd: Optional[float] = None  # set by hand, NOT converted from EGP
+    compare_at_price: Optional[float] = None  # old EGP price shown crossed out when on offer
+    compare_at_price_usd: Optional[float] = None
+    material: Optional[str] = None  # e.g. "Stainless steel"
+    customizations: List[Customization] = Field(default_factory=list)
+    name_ar: Optional[str] = None
+    desc_ar: Optional[str] = None
+    category: Indexed(str) = "uncategorized"  # Category.slug
+    pics: List[str] = Field(default_factory=list)  # extra photos
+    variants: List[Variant] = Field(default_factory=list)
+    size: Optional[str] = None  # e.g. "50 ml" for perfumes
+    badge: Optional[str] = None  # e.g. "Buy 2 get 1" (offers engine comes later)
+    in_stock: bool = True  # admin "mark out of stock" switch
+    featured: bool = False  # shows in "New arrivals"
+    is_active: bool = True  # hidden from the shop when False
+    is_sample: bool = False  # created by seed.py, safe to delete
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    class Settings:
+        name = "products"

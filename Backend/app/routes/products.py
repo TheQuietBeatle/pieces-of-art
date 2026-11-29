@@ -1,0 +1,47 @@
+from typing import List, Optional
+
+from beanie import PydanticObjectId
+from fastapi import APIRouter, HTTPException, Query
+
+from app.models import Category, Product
+from app.routes.schemas import ProductOut, product_out
+
+router = APIRouter(prefix="/api/products", tags=["products"])
+
+
+@router.get("", response_model=List[ProductOut])
+async def list_products(
+    category: Optional[str] = Query(None, description="Category slug, e.g. rings"),
+    group: Optional[str] = Query(None, description="jewelry or perfumes"),
+    featured: Optional[bool] = None,
+    q: Optional[str] = Query(None, description="Search in name"),
+    limit: int = Query(50, ge=1, le=200),
+    skip: int = Query(0, ge=0),
+):
+    filters = {"is_active": True}
+    if category:
+        filters["category"] = category
+    elif group:
+        slugs = [c.slug for c in await Category.find(Category.group == group).to_list()]
+        filters["category"] = {"$in": slugs}
+    if featured is not None:
+        filters["featured"] = featured
+    if q:
+        filters["$or"] = [
+            {"name": {"$regex": q, "$options": "i"}},
+            {"name_ar": {"$regex": q, "$options": "i"}},
+        ]
+    items = await Product.find(filters).sort("-created_at").skip(skip).limit(limit).to_list()
+    return [product_out(p) for p in items]
+
+
+@router.get("/{product_id}", response_model=ProductOut)
+async def get_product(product_id: str):
+    try:
+        oid = PydanticObjectId(product_id)
+    except Exception:
+        raise HTTPException(404, "Product not found")
+    product = await Product.get(oid)
+    if not product or not product.is_active:
+        raise HTTPException(404, "Product not found")
+    return product_out(product)

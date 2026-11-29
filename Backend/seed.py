@@ -32,8 +32,8 @@ CATEGORIES = [
     ("mini-travel", "Mini & Travel", "ميني وسفر", "perfumes", IMG["perfumeMen"]),
     ("perfume-sets", "Perfume Sets", "مجموعات عطور", "perfumes", IMG["perfume"]),
     ("accessories-sets", "Accessories Sets", "مجموعات إكسسوارات", "perfumes", IMG["earrings"]),
-    ("custom-name-necklaces", "Customized Name Necklaces", "سلاسل بالاسم", "custom", IMG["pendant"]),
-    ("custom-keychains", "Keychain Customization", "ميداليات مخصصة", "custom", IMG["earrings"]),
+    ("custom-name-necklaces", "Customized Name Necklaces", "سلاسل بالاسم", "custom", "/images/custom-name-necklace.jpg"),
+    ("custom-keychains", "Keychain Customization", "ميداليات مخصصة", "custom", "/images/photo-keychain.jpg"),
 ]
 
 SG = lambda s=5, g=5: [Variant(name="silver", stock=s), Variant(name="gold", stock=g)]

@@ -11,6 +11,7 @@ from app.core.rate_limit import RateLimiter
 from app.models import Counter, Customer, Order, Product, PromoCode
 from app.models.order import StatusChange
 from app.services.notify import notify_new_order
+from app.services.storage import save_image
 from app.services.pricing import CartLine, PricedCart, active_offers, price_cart
 
 router = APIRouter(prefix="/api", tags=["shop"])
@@ -64,7 +65,7 @@ class CartIn(BaseModel):
 class CheckoutIn(CartIn):
     customer: Customer
     items: List[CartLine] = Field(min_length=1, max_length=50)
-    payment: str = Field("cod", min_length=1, max_length=32)
+    payment: Literal["cod", "instapay"] = "cod"
 
 
 class OrderCreated(BaseModel):
@@ -72,7 +73,7 @@ class OrderCreated(BaseModel):
     number: int
     subtotal: float
     discount: float
-    shipping: float
+    shipping: Optional[float] = None
     total: float
     currency: str
 
@@ -114,6 +115,8 @@ async def place_order(body: CheckoutIn, background: BackgroundTasks):
 
 
 class OfferOut(BaseModel):
+    exclude_categories: List[str] = []
+    exclude_product_ids: List[str] = []
     id: str
     name: str
     name_ar: Optional[str] = None
@@ -131,7 +134,8 @@ class OfferOut(BaseModel):
 async def public_offers():
     """Running offers, so product cards can show a badge (match by scope)."""
     return [OfferOut(id=str(o.id), badge=o.badge or o.name, **o.model_dump(
-        include={"name", "name_ar", "kind", "buy_qty", "free_qty", "percent", "scope", "categories", "product_ids"}))
+        include={"name", "name_ar", "kind", "buy_qty", "free_qty", "percent", "scope", "categories", "product_ids",
+                 "exclude_categories", "exclude_product_ids"}))
         for o in await active_offers()]
 
 
@@ -144,7 +148,4 @@ async def upload_photo(file: UploadFile = File(...)):
     data = await file.read(settings.MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(data) > settings.MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(400, f"Photo is too big (max {settings.MAX_UPLOAD_MB} MB)")
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    name = f"{uuid.uuid4().hex}{ext}"
-    (UPLOADS_DIR / name).write_bytes(data)
-    return {"url": f"/api/images/uploads/{name}"}
+    return {"url": await save_image("uploads", f"{uuid.uuid4().hex}{ext}", data)}

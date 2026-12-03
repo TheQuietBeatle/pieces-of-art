@@ -8,12 +8,14 @@ from beanie import PydanticObjectId
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from app.services.storage import BLOB_URL_RE
 from app.models import Offer, OrderItem, Product, PromoCode, SiteSettings
 from app.models.order import Discount
 
 
 DEFAULT_CUSTOMIZATION_MAX_LEN = 200
-_UPLOAD_PATH_RE = re.compile(r"^/api/images/uploads/[a-f0-9]{32}\.(jpg|png|webp|heic)$")
+# customer photos: on this PC (/api/images/uploads/...) or in the Vercel Blob store (live site)
+_UPLOAD_PATH_RE = re.compile(r"^(/api/images/|" + BLOB_URL_RE + r")uploads/[a-f0-9]{32}\.(jpg|png|webp|heic)$")
 
 
 class CartLine(BaseModel):
@@ -35,8 +37,8 @@ class PricedCart(BaseModel):
     subtotal: float
     discounts: List[Discount]
     discount: float
-    shipping: float
-    total: float
+    shipping: Optional[float] = None  # None = shipping confirmed later (by location)
+    total: float  # without shipping when shipping is None
     currency: str
     promo: Optional[PromoResult] = None
     warnings: List[str] = []
@@ -56,6 +58,10 @@ def _live(start, end) -> bool:
 
 
 def _in_scope(rule, product: Product) -> bool:
+    if product.category in getattr(rule, "exclude_categories", []) or str(product.id) in getattr(
+        rule, "exclude_product_ids", []
+    ):
+        return False
     if rule.scope == "category":
         return product.category in rule.categories
     if rule.scope == "products":
@@ -95,7 +101,7 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
             p = None
         if p and p.is_active:
             products[line.product_id] = p
-    if currency == "USD" and any(p.price_usd is None for p in products.values()):
+    if currency == "USD" and any(p.current_prices()[1] is None for p in products.values()):
         currency = "EGP"  # USD only when every item has its own USD price
 
     items: List[OrderItem] = []
@@ -108,7 +114,8 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
         if not p.in_stock:
             problem(f"'{p.name}' is out of stock")
             continue
-        price = p.price_usd if currency == "USD" else p.price
+        now_price, now_usd, _, _ = p.current_prices()
+        price = now_usd if currency == "USD" else now_price
         if price is None:
             problem(f"'{p.name}' has no price yet, please contact us to order it")
             continue
@@ -126,6 +133,8 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
                         continue
                 pic = v.pic or pic
         clean_custom: Dict[str, str] = {}
+        extras = 0.0
+        bad_extra = False
         for c in p.customizations:
             val = (line.customization.get(c.key) or "").strip()
             if not val:
@@ -144,8 +153,16 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
                         raise HTTPException(400, f"'{c.label}' can be at most {limit} characters")
                     val = val[:limit]
             clean_custom[c.key] = val
+            extra = c.extra_price_usd if currency == "USD" else c.extra_price
+            if extra is None and (c.extra_price is not None or c.extra_price_usd is not None):
+                problem(f"'{c.label}' on '{p.name}' has no {currency} price yet, please contact us")
+                bad_extra = True
+            extras += extra or 0
+        if bad_extra and strict:
+            continue
         items.append(OrderItem(
-            product_id=str(p.id), name=p.name, pic=pic, variant=line.variant, qty=line.qty, price=price,
+            product_id=str(p.id), name=p.name, pic=pic, variant=line.variant, qty=line.qty,
+            price=round(price + extras, 2), extras=round(extras, 2),
             customization=clean_custom,
         ))
         item_products.append(p)
@@ -228,7 +245,7 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
         shipping, free_over = settings.shipping_egp, settings.free_shipping_over_egp
     if not items or (free_over is not None and after >= free_over):
         shipping = 0
-    total = round(after + shipping, 2)
+    total = round(after + (shipping or 0), 2)
     return PricedCart(
         items=items, subtotal=subtotal, discounts=discounts, discount=discount, shipping=shipping,
         total=total, currency=currency, promo=promo_result, warnings=warnings,

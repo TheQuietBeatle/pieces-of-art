@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     JWT_SECRET: str = ""
     ADMIN_TOKEN_HOURS: int = 12
     MAX_UPLOAD_MB: int = 8
+    # Vercel Blob store token (set in Vercel's environment variables for the live site).
+    # Empty = photos are saved in Backend/images on this computer.
+    BLOB_READ_WRITE_TOKEN: str = ""
 
     # New-order alerts (optional; see app/services/notify.py)
     RESEND_API_KEY: str = ""

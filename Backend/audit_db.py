@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.db import close_db, connect_db
 from app.models import Category, Product
 from seed import CATEGORIES
+from app.services.storage import is_blob_url
 
 BACKEND = Path(__file__).resolve().parent
 FRONT_IMAGES = BACKEND.parent / "frontend" / "public" / "images"
@@ -27,7 +28,8 @@ FIX = "--fix" in sys.argv
 
 
 def is_web(path):
-    return bool(path) and not path.startswith("/")
+    """Links to other websites. Photos in the shop's own Vercel Blob store are not counted (they are uploads)."""
+    return bool(path) and not path.startswith("/") and not is_blob_url(path)
 
 
 def photo_ok(path):
@@ -37,6 +39,8 @@ def photo_ok(path):
         return (FRONT_IMAGES / path[len("/images/"):]).is_file()
     if path.startswith("/api/images/"):
         return (API_IMAGES / path[len("/api/images/"):]).is_file()
+    if is_blob_url(path):
+        return True  # uploaded to the shop's Vercel Blob store (not checked online)
     return False  # web links (http...) and anything else
 
 

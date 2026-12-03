@@ -23,6 +23,7 @@ class ProductOut(BaseModel):
     price_usd: Optional[float] = None
     compare_at_price: Optional[float] = None
     compare_at_price_usd: Optional[float] = None
+    sale_ends_at: Optional[datetime] = None
     material: Optional[str] = None
     gender: Optional[str] = None
     tags: List[str] = []
@@ -42,6 +43,7 @@ class ProductOut(BaseModel):
 
 def product_out(p: Product) -> ProductOut:
     data = p.model_dump(exclude={"id", "is_active", "is_sample", "revision_id"})
+    data["price"], data["price_usd"], data["compare_at_price"], data["compare_at_price_usd"] = p.current_prices()
     return ProductOut(id=str(p.id), **data)
 
 

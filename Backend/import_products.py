@@ -24,6 +24,9 @@ Columns (only name and price are required; see products_template.csv):
   - customization          what the customer fills in, separated by |
                            text:Name on necklace   or   image:Upload your photo
 A row whose name already exists updates that product instead of adding a copy.
+For an existing product, an EMPTY cell in these columns keeps what the database already has
+(so changes made in the admin page aren't wiped): price_usd, compare_at_price(_usd), name_ar,
+desc_ar, material, gender, tags, size, badge, customization.
 """
 import asyncio
 import csv
@@ -33,6 +36,8 @@ from pathlib import Path
 from app.core.db import close_db, connect_db
 from app.models import Category, Customization, Product, Variant
 
+KEEP_IF_EMPTY = ("price_usd", "compare_at_price", "compare_at_price_usd", "name_ar", "desc_ar", "material",
+                 "gender", "tags", "size", "badge", "customizations")
 YES = {"yes", "y", "true", "1", "نعم"}
 
 
@@ -184,6 +189,9 @@ async def main():
                     v.pic = keep_working(v.pic, old_v.get(v.name))
                 if not any(file_ok(x) for x in data["pics"]) and any(file_ok(x) for x in existing.pics):
                     data["pics"] = existing.pics
+                for k in KEEP_IF_EMPTY:
+                    if data.get(k) in (None, "", []):
+                        data.pop(k, None)
                 for k, v in data.items():
                     setattr(existing, k, v)
                 await existing.save()

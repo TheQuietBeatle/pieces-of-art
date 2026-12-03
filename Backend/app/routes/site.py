@@ -21,13 +21,18 @@ class SiteOut(BaseModel):
     message: Optional[str] = None
     whatsapp_number: Optional[str] = None
     instagram: Optional[str] = None
+    instapay_handle: Optional[str] = None
+    payment_methods: list = ["cod", "instapay"]
+    shipping_note: Optional[str] = None
 
 
 @router.get("", response_model=SiteOut)
 async def site_info():
     s = await get_settings()
     return SiteOut(locked=s.locked, message=s.lock_message if s.locked else None,
-                   whatsapp_number=s.whatsapp_number, instagram=s.instagram)
+                   whatsapp_number=s.whatsapp_number, instagram=s.instagram,
+                   instapay_handle=s.instapay_handle, payment_methods=s.payment_methods,
+                   shipping_note=None if s.shipping_egp is not None else "Shipping depends on your location; we confirm it on WhatsApp.")
 
 
 class UnlockIn(BaseModel):

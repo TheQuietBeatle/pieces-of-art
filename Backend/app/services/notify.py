@@ -21,11 +21,10 @@ def order_text(o: Order) -> str:
     for it in o.items:
         extra = f" ({it.variant})" if it.variant else ""
         custom = ", ".join(f"{k}: {v}" for k, v in it.customization.items())
-        lines.append(f"- {it.qty} x {it.name}{extra}" + (f" [{custom}]" if custom else ""))
+        lines.append(f"- {it.qty} x {it.name}{extra} @ {it.price:g}" + (f" [{custom}]" if custom else ""))
     if o.discount:
         lines.append(f"Discount: -{o.discount:g} ({o.discount_label})")
-    if o.shipping:
-        lines.append(f"Shipping: {o.shipping:g}")
+    lines.append(f"Shipping: {o.shipping:g}" if o.shipping is not None else "Shipping: to confirm by location")
     c = o.customer
     lines += [f"Customer: {c.name}, {c.phone}" + (f", {c.email}" if c.email else ""),
               f"Address: {c.address}" + (f", {c.city}" if c.city else "") + (f", {c.country}" if c.country else ""),

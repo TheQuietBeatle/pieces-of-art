@@ -11,15 +11,16 @@ export class AdminError extends Error {
 
 async function request(path, { method = "GET", body } = {}) {
   const token = useAdminAuth.getState().token;
+  const isForm = body instanceof FormData;
   let res;
   try {
     res = await fetch(`/api/admin${path}`, {
       method,
       headers: {
-        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(body && !isForm ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: isForm ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new AdminError("Can't reach the server. Is the backend running?", 0);
@@ -59,6 +60,13 @@ export const fetchAdminProducts = () => request("/products");
 export const createProduct = (data) => request("/products", { method: "POST", body: data });
 export const updateProduct = (id, data) => request(`/products/${id}`, { method: "PATCH", body: data });
 export const deleteProduct = (id) => request(`/products/${id}`, { method: "DELETE" });
+
+// Upload 1-10 photos (JPG, PNG, WEBP). Resolves to [{ url, name }] in the same order.
+export function uploadProductPhotos(files) {
+  const form = new FormData();
+  [...files].forEach((file) => form.append("files", file));
+  return request("/uploads", { method: "POST", body: form });
+}
 
 export const ORDER_STATUSES = ["new", "confirmed", "shipped", "delivered", "cancelled"];
 

@@ -8,6 +8,7 @@ import WishlistPage from "./pages/WishlistPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrderConfirmedPage from "./pages/OrderConfirmedPage";
 import InfoPage from "./pages/InfoPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import AdminLayout from "./components/admin/AdminLayout";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -50,7 +51,7 @@ export default function App() {
           <Route path="shipping" element={<InfoPage page="shipping" />} />
           <Route path="returns" element={<InfoPage page="returns" />} />
           <Route path="contact" element={<InfoPage page="contact" />} />
-          <Route path="*" element={<Home />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

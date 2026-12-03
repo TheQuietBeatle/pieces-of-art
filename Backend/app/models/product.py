@@ -22,6 +22,8 @@ class Customization(BaseModel):
     label_ar: Optional[str] = None
     required: bool = True
     max_length: Optional[int] = None  # for text
+    extra_price: Optional[float] = None  # EGP added to the unit price when the customer fills this in
+    extra_price_usd: Optional[float] = None
 
 
 class Product(Document):
@@ -36,6 +38,7 @@ class Product(Document):
     price_usd: Optional[float] = None  # set by hand, NOT converted from EGP
     compare_at_price: Optional[float] = None  # old EGP price shown crossed out when on offer
     compare_at_price_usd: Optional[float] = None
+    sale_ends_at: Optional[datetime] = None  # after this, price goes back to compare_at_price
     material: Optional[str] = None  # e.g. "Stainless steel"
     gender: Optional[Literal["women", "men", "unisex"]] = None
     tags: List[str] = Field(default_factory=list)  # lowercase words used for related products
@@ -53,6 +56,20 @@ class Product(Document):
     is_active: bool = True  # hidden from the shop when False
     is_sample: bool = False  # created by seed.py, safe to delete
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def current_prices(self):
+        """(price, price_usd, compare_at, compare_at_usd) right now, after a timed sale has ended."""
+        end = self.sale_ends_at
+        if end is not None and end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        if end is not None and end < datetime.now(timezone.utc):
+            return (
+                self.compare_at_price if self.compare_at_price is not None else self.price,
+                self.compare_at_price_usd if self.compare_at_price_usd is not None else self.price_usd,
+                None,
+                None,
+            )
+        return self.price, self.price_usd, self.compare_at_price, self.compare_at_price_usd
 
     class Settings:
         name = "products"

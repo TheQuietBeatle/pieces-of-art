@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2, Upload, X } from "lucide-react";
 import { useCategories } from "../../hooks/useCategories";
+import { uploadProductPhotos } from "../../api/admin";
 import { fieldLabel, input, primaryBtn } from "./adminUi";
 
 const EMPTY = {
@@ -75,6 +76,32 @@ function Field({ label, children, className = "", dir }) {
   );
 }
 
+// "Upload" button: picks photos from the computer/phone, uploads them, then calls onDone(urls).
+function PhotoButton({ multiple = false, onDone, onError, label = "Upload" }) {
+  const [busy, setBusy] = useState(false);
+  const pick = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    if (!files.length) return;
+    setBusy(true);
+    onError("");
+    try {
+      const out = await uploadProductPhotos(files);
+      onDone(out.map((p) => p.url));
+    } catch (err) {
+      onError(err.message || "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label title={label || "Upload photo"} className={`shrink-0 inline-flex items-center gap-1 rounded-full border border-deep-teal-text/40 px-3 py-1.5 font-label text-label-sm text-deep-teal-text cursor-pointer hover:bg-pearl ${busy ? "opacity-50 pointer-events-none" : ""}`}>
+      <Upload size={14} /> {busy ? "Uploading…" : label}
+      <input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} onChange={pick} className="sr-only" />
+    </label>
+  );
+}
+
 export default function ProductEditor({ product, onSave, onDelete, onClose, busy, error }) {
   const categories = useCategories();
   const [f, setF] = useState(() => toForm(product));
@@ -84,6 +111,15 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
   const setRow = (list, i, k, v) => setF((s) => ({ ...s, [list]: s[list].map((r, j) => (j === i ? { ...r, [k]: v } : r)) }));
   const addRow = (list, row) => setF((s) => ({ ...s, [list]: [...s[list], row] }));
   const delRow = (list, i) => setF((s) => ({ ...s, [list]: s[list].filter((_, j) => j !== i) }));
+  const [photoError, setPhotoError] = useState("");
+  const picsList = f.pics.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+  const addPics = (urls) => setF((s) => ({ ...s, pics: [...s.pics.split(/[\n,]/).map((x) => x.trim()).filter(Boolean), ...urls].join("\n") }));
+  const removePic = (url) => setF((s) => ({ ...s, pics: s.pics.split(/[\n,]/).map((x) => x.trim()).filter((x) => x && x !== url).join("\n") }));
+  // main photo upload: first photo becomes the main one, any others go to "More photos"
+  const setMainPics = (urls) => {
+    setF((s) => ({ ...s, pic: urls[0] }));
+    if (urls.length > 1) addPics(urls.slice(1));
+  };
 
   const isNew = !product?.id;
   const missing = !f.name.trim() ? "a name" : !f.category ? "a category" : !f.pic.trim() ? "a main photo" : null;
@@ -155,13 +191,35 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Main photo">
-          <div className="flex gap-2 items-center">
-            {f.pic && <img src={f.pic} alt="" className="size-10 rounded object-contain bg-pearl shrink-0" />}
-            <input value={f.pic} onChange={set("pic")} placeholder="/images/name.jpg" className={`${input} flex-1 min-w-0`} />
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2 items-center">
+              {f.pic && <img src={f.pic} alt="" className="size-14 rounded object-contain bg-pearl border border-stone/25 shrink-0" />}
+              <PhotoButton multiple onDone={setMainPics} onError={setPhotoError} />
+            </div>
+            <input value={f.pic} onChange={set("pic")} placeholder="/images/name.jpg" className={`${input} w-full min-w-0`} />
           </div>
         </Field>
-        <Field label="More photos (one per line)"><textarea rows={2} value={f.pics} onChange={set("pics")} className={input} /></Field>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className={fieldLabel}>More photos</span>
+            <PhotoButton multiple label="Add photos" onDone={addPics} onError={setPhotoError} />
+          </div>
+          {picsList.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {picsList.map((url) => (
+                <div key={url} className="relative">
+                  <img src={url} alt="" className="size-14 rounded object-contain bg-pearl border border-stone/25" />
+                  <button type="button" onClick={() => removePic(url)} aria-label="Remove photo" className="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-ink text-pearl flex items-center justify-center">
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea rows={2} value={f.pics} onChange={set("pics")} placeholder="Or paste paths, one per line" aria-label="More photos (paths)" className={input} />
+        </div>
       </div>
+      {photoError && <p role="alert" className="font-body text-body-sm text-error -mt-2">{photoError}</p>}
 
       {/* Variants + Customization */}
       <div className="rounded bg-pearl border border-stone/25 p-3 flex flex-col gap-3">
@@ -172,10 +230,14 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
           </button>
         </div>
         {f.variants.map((v, i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1.5fr)_auto] gap-2 items-center">
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1.5fr)_auto_auto] gap-2 items-center">
             <input value={v.name} onChange={(e) => setRow("variants", i, "name", e.target.value)} placeholder="gold" aria-label="Variant name" className={`${input} min-w-0 w-full`} />
             <input type="number" min="0" value={v.stock} onChange={(e) => setRow("variants", i, "stock", e.target.value)} placeholder="Stock" aria-label="Stock" className={`${input} min-w-0 w-full tabular-nums`} />
-            <input value={v.pic} onChange={(e) => setRow("variants", i, "pic", e.target.value)} placeholder="/images/photo.jpg" aria-label="Variant photo" className={`${input} min-w-0 w-full`} />
+            <div className="flex items-center gap-1.5 min-w-0">
+              {v.pic && <img src={v.pic} alt="" className="size-8 rounded object-contain bg-sand shrink-0" />}
+              <input value={v.pic} onChange={(e) => setRow("variants", i, "pic", e.target.value)} placeholder="/images/photo.jpg" aria-label="Variant photo" className={`${input} min-w-0 w-full`} />
+            </div>
+            <PhotoButton label="" onDone={(urls) => setRow("variants", i, "pic", urls[0])} onError={setPhotoError} />
             <button type="button" onClick={() => delRow("variants", i)} aria-label="Remove variant" className="text-stone-text hover:text-error"><Trash2 size={16} /></button>
           </div>
         ))}

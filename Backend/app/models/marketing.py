@@ -47,6 +47,8 @@ class Offer(Document):
     scope: Scope = "all"
     categories: List[str] = Field(default_factory=list)
     product_ids: List[str] = Field(default_factory=list)
+    exclude_categories: List[str] = Field(default_factory=list)  # never applies to these
+    exclude_product_ids: List[str] = Field(default_factory=list)
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
     active: bool = True
@@ -65,12 +67,14 @@ class SiteSettings(Document):
     locked: bool = False
     lock_password_hash: Optional[str] = None
     lock_message: Optional[str] = "We'll be back soon."
-    shipping_egp: float = 0
-    shipping_usd: float = 0
+    shipping_egp: Optional[float] = None  # None = "calculated by location", confirmed on WhatsApp
+    shipping_usd: Optional[float] = None
     free_shipping_over_egp: Optional[float] = None
     free_shipping_over_usd: Optional[float] = None
     whatsapp_number: Optional[str] = None  # shop's public WhatsApp, e.g. 2010xxxxxxx
     instagram: Optional[str] = None
+    instapay_handle: Optional[str] = None  # shown after an InstaPay order
+    payment_methods: List[str] = Field(default_factory=lambda: ["cod", "instapay"])
     notify_email: Optional[str] = None  # where new-order emails go
     notify_whatsapp: Optional[str] = None  # owner's number for WhatsApp alerts
     updated_at: datetime = Field(default_factory=now)

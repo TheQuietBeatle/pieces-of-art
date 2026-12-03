@@ -133,6 +133,8 @@ class OfferIn(BaseModel):
     scope: Scope = "all"
     categories: List[str] = []
     product_ids: List[str] = []
+    exclude_categories: List[str] = []
+    exclude_product_ids: List[str] = []
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
     active: bool = True
@@ -150,6 +152,8 @@ class OfferPatch(BaseModel):
     scope: Optional[Scope] = None
     categories: Optional[List[str]] = None
     product_ids: Optional[List[str]] = None
+    exclude_categories: Optional[List[str]] = None
+    exclude_product_ids: Optional[List[str]] = None
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
     active: Optional[bool] = None
@@ -199,12 +203,14 @@ class SettingsOut(BaseModel):
     locked: bool
     has_lock_password: bool
     lock_message: Optional[str] = None
-    shipping_egp: float
-    shipping_usd: float
+    shipping_egp: Optional[float] = None
+    shipping_usd: Optional[float] = None
     free_shipping_over_egp: Optional[float] = None
     free_shipping_over_usd: Optional[float] = None
     whatsapp_number: Optional[str] = None
     instagram: Optional[str] = None
+    instapay_handle: Optional[str] = None
+    payment_methods: List[str] = []
     notify_email: Optional[str] = None
     notify_whatsapp: Optional[str] = None
     email_alerts_ready: bool
@@ -221,6 +227,8 @@ class SettingsPatch(BaseModel):
     free_shipping_over_usd: Optional[float] = None
     whatsapp_number: Optional[str] = None
     instagram: Optional[str] = None
+    instapay_handle: Optional[str] = None
+    payment_methods: Optional[List[Literal["cod", "instapay"]]] = None
     notify_email: Optional[str] = None
     notify_whatsapp: Optional[str] = None
 
@@ -251,7 +259,7 @@ async def update_shop_settings(body: SettingsPatch):
     if changes.get("locked") and not s.lock_password_hash:
         raise HTTPException(400, "Set a lock password first")
     for k, v in changes.items():
-        if k in {"locked", "shipping_egp", "shipping_usd"} and v is None:
+        if k in {"locked", "payment_methods"} and v is None:
             continue
         setattr(s, k, v)
     s.updated_at = datetime.now(timezone.utc)

@@ -27,7 +27,8 @@ class OrderItem(BaseModel):
     pic: str = ""
     variant: Optional[str] = None
     qty: int
-    price: float  # unit price in the order currency
+    price: float  # unit price in the order currency, including extras
+    extras: float = 0  # part of price that comes from paid customizations (e.g. back photo)
     discount: float = 0  # this line's share of offer discounts
     customization: Dict[str, str] = Field(default_factory=dict)  # e.g. {"name_on_necklace": "Mariam"}
 
@@ -53,10 +54,10 @@ class Order(Document):
     discount_label: Optional[str] = None  # e.g. "Buy 2 get 1 free + WELCOME10"
     discounts: List[Discount] = Field(default_factory=list)
     promo_code: Optional[str] = None
-    shipping: float = 0
-    total: float
+    shipping: Optional[float] = None  # None = to be confirmed with the customer (by location)
+    total: float  # without shipping when shipping is None
     currency: Literal["EGP", "USD"] = "EGP"
-    payment: str = "cod"  # cod | instapay | card ...
+    payment: str = "cod"  # cod | instapay
     history: List[StatusChange] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)

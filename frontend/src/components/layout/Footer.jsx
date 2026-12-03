@@ -27,7 +27,10 @@ export default function Footer() {
         </nav>
 
         <p className="font-body text-body-sm text-stone">
-          © {new Date().getFullYear()} Pieces of Art · Handmade in Egypt
+          © {new Date().getFullYear()} Pieces of Art · Handmade in Egypt ·{" "}
+          <Link to="/admin/login" className="hover:text-diamond-teal transition-colors">
+            Admin sign in
+          </Link>
         </p>
       </div>
     </footer>

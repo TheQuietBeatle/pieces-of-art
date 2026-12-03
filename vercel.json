@@ -13,13 +13,6 @@
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
-    { "source": "/admin", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/admin/:path*", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/product/:path*", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/shop", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/shop/:path*", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/order/:path*", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/(cart|wishlist|checkout|shipping|returns|contact)", "destination": { "service": "frontend", "path": "/index.html" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ],
   "headers": [

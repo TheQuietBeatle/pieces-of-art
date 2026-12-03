@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 import Layout from "./components/layout/Layout";
 import Home from "./pages/Home";
 import ProductPage from "./pages/ProductPage";
@@ -65,6 +66,7 @@ export default function App() {
           }
         />
       </Routes>
+      <SpeedInsights />
     </BrowserRouter>
   );
 }

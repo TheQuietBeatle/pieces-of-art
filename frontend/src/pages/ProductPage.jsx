@@ -201,11 +201,15 @@ function ProductView({ product }) {
           </div>
 
           <ProductDetails
-            sections={[
-              { title: "Description", body: product.details ?? product.desc },
-              { title: "Materials & care", body: product.care },
-              { title: "Shipping & returns", body: shippingText },
-            ]}
+            sections={
+              product.sections?.length
+                ? product.sections // set per product in the admin editor
+                : [
+                    { title: "Description", body: product.details ?? product.desc },
+                    { title: "Materials & care", body: product.care },
+                    { title: "Shipping & returns", body: shippingText },
+                  ]
+            }
           />
         </div>
       </section>

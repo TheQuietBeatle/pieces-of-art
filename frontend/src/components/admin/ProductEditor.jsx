@@ -102,6 +102,24 @@ function PhotoButton({ multiple = false, onDone, onError, label = "Upload" }) {
   );
 }
 
+// Photo thumbnail with an ✕ to remove it.
+function Thumb({ url, onRemove, label, small = false }) {
+  return (
+    <div className="relative shrink-0">
+      <img src={url} alt="" className={`${small ? "size-8" : "size-14"} rounded object-contain bg-pearl border border-stone/25`} />
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={label}
+        title={label}
+        className="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-ink text-pearl flex items-center justify-center hover:bg-error"
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
+}
+
 export default function ProductEditor({ product, onSave, onDelete, onClose, busy, error }) {
   const categories = useCategories();
   const [f, setF] = useState(() => toForm(product));
@@ -120,9 +138,28 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
     setF((s) => ({ ...s, pic: urls[0] }));
     if (urls.length > 1) addPics(urls.slice(1));
   };
+  // "Paste a photo link" for More photos
+  const [link, setLink] = useState("");
+  const addLink = () => {
+    const url = link.trim();
+    if (!url) return;
+    if (!/^(https?:\/\/|\/)/i.test(url)) {
+      setPhotoError("A photo link should start with https:// (or / for photos already on the site).");
+      return;
+    }
+    setPhotoError("");
+    if (!picsList.includes(url)) addPics([url]);
+    setLink("");
+  };
 
-  const isNew = !product?.id;
-  const missing = !f.name.trim() ? "a name" : !f.category ? "a category" : !f.pic.trim() ? "a main photo" : null;
+  const isNew = !(product?.id ?? product?._id);
+  const missing = !f.name.trim()
+    ? "a name"
+    : !f.category
+      ? "a category"
+      : !f.pic.trim()
+        ? "a main photo (upload one or paste a link)"
+        : null;
 
   const submit = (e) => {
     e.preventDefault();
@@ -193,10 +230,12 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
         <Field label="Main photo">
           <div className="flex flex-col gap-2">
             <div className="flex gap-2 items-center">
-              {f.pic && <img src={f.pic} alt="" className="size-14 rounded object-contain bg-pearl border border-stone/25 shrink-0" />}
+              {f.pic && (
+                <Thumb url={f.pic} onRemove={() => setF((s) => ({ ...s, pic: "" }))} label="Remove main photo" />
+              )}
               <PhotoButton multiple onDone={setMainPics} onError={setPhotoError} />
             </div>
-            <input value={f.pic} onChange={set("pic")} placeholder="/images/name.jpg" className={`${input} w-full min-w-0`} />
+            <input value={f.pic} onChange={set("pic")} placeholder="Paste a photo link, or upload" className={`${input} w-full min-w-0`} />
           </div>
         </Field>
         <div className="flex flex-col gap-1">
@@ -207,18 +246,33 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
           {picsList.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {picsList.map((url) => (
-                <div key={url} className="relative">
-                  <img src={url} alt="" className="size-14 rounded object-contain bg-pearl border border-stone/25" />
-                  <button type="button" onClick={() => removePic(url)} aria-label="Remove photo" className="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-ink text-pearl flex items-center justify-center">
-                    <X size={12} />
-                  </button>
-                </div>
+                <Thumb key={url} url={url} onRemove={() => removePic(url)} label="Remove photo" />
               ))}
             </div>
           )}
-          <textarea rows={2} value={f.pics} onChange={set("pics")} placeholder="Or paste paths, one per line" aria-label="More photos (paths)" className={input} />
+          <div className="flex gap-2">
+            <input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addLink();
+                }
+              }}
+              placeholder="Paste a photo link"
+              aria-label="Photo link"
+              className={`${input} flex-1 min-w-0`}
+            />
+            <button type="button" onClick={addLink} disabled={!link.trim()} className="shrink-0 inline-flex items-center gap-1 rounded-full border border-deep-teal-text/40 px-3 py-1.5 font-label text-label-sm text-deep-teal-text hover:bg-pearl disabled:opacity-40">
+              <Plus size={14} /> Add
+            </button>
+          </div>
         </div>
       </div>
+      <p className="font-body text-body-sm text-stone-text -mt-2">
+        Links must open the image itself (ending in .jpg, .png or .webp). Google Drive and Instagram page links won't show.
+      </p>
       {photoError && <p role="alert" className="font-body text-body-sm text-error -mt-2">{photoError}</p>}
 
       {/* Variants + Customization */}
@@ -234,8 +288,8 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
             <input value={v.name} onChange={(e) => setRow("variants", i, "name", e.target.value)} placeholder="gold" aria-label="Variant name" className={`${input} min-w-0 w-full`} />
             <input type="number" min="0" value={v.stock} onChange={(e) => setRow("variants", i, "stock", e.target.value)} placeholder="Stock" aria-label="Stock" className={`${input} min-w-0 w-full tabular-nums`} />
             <div className="flex items-center gap-1.5 min-w-0">
-              {v.pic && <img src={v.pic} alt="" className="size-8 rounded object-contain bg-sand shrink-0" />}
-              <input value={v.pic} onChange={(e) => setRow("variants", i, "pic", e.target.value)} placeholder="/images/photo.jpg" aria-label="Variant photo" className={`${input} min-w-0 w-full`} />
+              {v.pic && <Thumb small url={v.pic} onRemove={() => setRow("variants", i, "pic", "")} label="Remove variant photo" />}
+              <input value={v.pic} onChange={(e) => setRow("variants", i, "pic", e.target.value)} placeholder="Photo link or upload" aria-label="Variant photo" className={`${input} min-w-0 w-full`} />
             </div>
             <PhotoButton label="" onDone={(urls) => setRow("variants", i, "pic", urls[0])} onError={setPhotoError} />
             <button type="button" onClick={() => delRow("variants", i)} aria-label="Remove variant" className="text-stone-text hover:text-error"><Trash2 size={16} /></button>

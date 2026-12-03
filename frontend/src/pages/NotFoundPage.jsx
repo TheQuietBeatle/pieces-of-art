@@ -1,17 +1,8 @@
 import { useEffect } from "react";
-import { Link } from "react-router-dom";
-import { useSiteInfo } from "../hooks/useSiteInfo";
+import { brandStoryImage } from "../data/homeData";
 
-// Shown for any shop URL that doesn't match a page (the catch-all route).
-const links = [
-  { to: "/shop", label: "Shop all" },
-  { to: "/shop/jewelry", label: "Jewelry" },
-  { to: "/shop/perfumes", label: "Perfumes" },
-  { to: "/shop/necklaces", label: "Necklaces" },
-];
-
+// 404, exactly Oga's Stitch HTML (Dec 2026): no shop header or footer.
 export default function NotFoundPage() {
-  const site = useSiteInfo();
   useEffect(() => {
     const prev = document.title;
     document.title = "Page not found · Pieces of Art";
@@ -21,42 +12,41 @@ export default function NotFoundPage() {
   }, []);
 
   return (
-    <div className="max-w-2xl w-full mx-auto px-4 lg:px-8 py-16 lg:py-24 flex flex-col items-center text-center gap-5">
-      <span className="font-display text-[88px] lg:text-[120px] leading-none text-diamond-teal" aria-hidden="true">
-        404
-      </span>
-      <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-ink">This piece has gone missing</h1>
-      <p className="font-body text-body-lg text-stone-text max-w-md">
-        The page you're looking for was moved, sold out, or never existed. Let's find you something just as lovely.
-      </p>
-      <div className="flex flex-wrap justify-center gap-3 mt-2">
-        <Link to="/" className="rounded-full bg-onyx text-on-onyx px-6 py-3 font-label text-label-lg hover:bg-ink">
-          Back to home
-        </Link>
-        <Link
-          to="/shop"
-          className="rounded-full border border-onyx text-ink px-6 py-3 font-label text-label-lg hover:bg-sand"
-        >
-          Continue shopping
-        </Link>
-      </div>
-      <nav aria-label="Popular" className="flex flex-wrap justify-center gap-2 mt-4">
-        {links.map((l) => (
-          <Link
-            key={l.to}
-            to={l.to}
-            className="rounded-full bg-sand border border-stone/25 px-4 py-1.5 font-label text-label-md text-ink hover:border-deep-teal"
-          >
-            {l.label}
-          </Link>
-        ))}
-      </nav>
-      <p className="font-body text-body-md text-stone-text mt-4">
-        Looking for something specific?{" "}
-        <a href={site.whatsapp} target="_blank" rel="noreferrer" className="text-deep-teal-text underline">
-          Ask us on WhatsApp
-        </a>
-      </p>
+    <div className="min-h-screen w-full bg-pearl text-ink font-body antialiased flex flex-col">
+      <main className="relative flex-1 flex items-center justify-center px-4 lg:px-8 py-16 overflow-hidden bg-sand">
+        <img src={brandStoryImage} alt="Artisan crafting jewelry by hand" className="absolute inset-0 w-full h-full object-cover" />
+        <div className="absolute inset-0 bg-pearl/75" aria-hidden="true" />
+        <div className="relative z-10 max-w-3xl w-full flex flex-col items-center gap-8">
+          <section className="w-full rounded-lg border border-stone/30 bg-sand overflow-hidden">
+            <div className="bg-onyx text-on-onyx px-6 py-3 flex items-center justify-between border-b border-diamond-teal/40">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-diamond-teal inline-block" aria-hidden="true" />
+                <span className="font-label text-label-md text-on-onyx/90">Pieces of Art · Archive 404</span>
+              </div>
+              <div className="flex items-center gap-2" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-full bg-stone/60 inline-block" />
+                <span className="w-2.5 h-2.5 rounded-full bg-stone/60 inline-block" />
+                <span className="w-2.5 h-2.5 rounded-full bg-diamond-teal inline-block" />
+              </div>
+            </div>
+
+            <div className="bg-sand px-6 lg:px-10 py-16 flex flex-col items-center text-center gap-4">
+              <span className="inline-flex items-center rounded-full bg-mist-teal border border-diamond-teal/50 px-4 py-1 font-label text-label-md text-deep-teal-text tabular-nums">
+                Error 404
+              </span>
+              <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-ink text-balance">Page not found</h1>
+              <p className="font-body text-body-lg text-stone-text text-pretty max-w-md">
+                The link may be broken, or the page may have been moved.
+              </p>
+            </div>
+
+            <div className="bg-pearl border-t border-stone/25 px-6 py-2.5 flex items-center justify-between">
+              <span className="font-body text-body-sm text-stone-text">piecesofart.eg / 404</span>
+              <span className="font-label text-label-sm text-deep-teal-text">Made with love</span>
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
   );
 }

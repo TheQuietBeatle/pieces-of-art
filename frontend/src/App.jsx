@@ -17,6 +17,7 @@ import AdminProducts from "./pages/admin/AdminProducts";
 import AdminPromos from "./pages/admin/AdminPromos";
 import AdminOffers from "./pages/admin/AdminOffers";
 import AdminSettings from "./pages/admin/AdminSettings";
+import AdminProductEdit from "./pages/admin/AdminProductEdit";
 import SiteLockGate from "./components/layout/SiteLockGate";
 import ScrollToTop from "./components/layout/ScrollToTop";
 
@@ -26,6 +27,8 @@ export default function App() {
       <ScrollToTop />
       <Routes>
         <Route path="admin/login" element={<AdminLogin />} />
+        {/* full-page product editor (its own header, no admin sidebar) */}
+        <Route path="admin/products/:id" element={<AdminProductEdit />} />
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="orders" element={<AdminOrders />} />
@@ -51,8 +54,16 @@ export default function App() {
           <Route path="shipping" element={<InfoPage page="shipping" />} />
           <Route path="returns" element={<InfoPage page="returns" />} />
           <Route path="contact" element={<InfoPage page="contact" />} />
-          <Route path="*" element={<NotFoundPage />} />
         </Route>
+        {/* 404 stands alone: no shop header or footer */}
+        <Route
+          path="*"
+          element={
+            <SiteLockGate>
+              <NotFoundPage />
+            </SiteLockGate>
+          }
+        />
       </Routes>
     </BrowserRouter>
   );

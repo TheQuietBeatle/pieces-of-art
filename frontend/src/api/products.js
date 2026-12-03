@@ -6,6 +6,10 @@ export function toCardProduct(p) {
     id: p.id,
     name: p.name,
     nameAr: p.name_ar,
+    subtitle: p.subtitle, // small line above the name
+    subtitleAr: p.subtitle_ar,
+    sku: p.sku,
+    sections: p.sections || [], // [{ title, body, title_ar, body_ar }] accordion blocks set in admin
     desc: p.desc,
     descAr: p.desc_ar,
     image: p.pic,

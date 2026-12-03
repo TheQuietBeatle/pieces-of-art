@@ -26,7 +26,7 @@ export default function AdminDashboard() {
     <>
       <div className="flex items-center justify-between">
         <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-ink">Dashboard</h1>
-        <Link to="/admin/products?new=1" className={primaryBtn}>+ Add product</Link>
+        <Link to="/admin/products/new" className={primaryBtn}>+ Add product</Link>
       </div>
 
       {stats.error && <Notice tone="error">{stats.error.message}</Notice>}

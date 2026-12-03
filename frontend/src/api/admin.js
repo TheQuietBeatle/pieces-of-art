@@ -68,7 +68,18 @@ export function uploadProductPhotos(files) {
   return request("/uploads", { method: "POST", body: form });
 }
 
-export const ORDER_STATUSES = ["new", "confirmed", "shipped", "delivered", "cancelled"];
+// Order flow, in order. "shipped" only appears on old orders (shown as Out for delivery).
+export const ORDER_STATUSES = ["new", "confirmed", "preparing", "picked_up", "out_for_delivery", "delivered", "cancelled", "rejected"];
+export const ORDER_FLOW = ["new", "confirmed", "preparing", "picked_up", "out_for_delivery", "delivered"];
+export const REJECT_REASONS = ["Out of stock", "Payment not received", "Invalid address", "Customer request", "Other"];
+
+export const fetchOrder = (id) => request(`/orders/${id}`);
+// body: { status?, note?, tracking_number?, notify?, customer?, shipping? }
+export const updateOrder = (id, body) => request(`/orders/${id}`, { method: "PATCH", body });
+export const rejectOrder = (id, body) => request(`/orders/${id}/reject`, { method: "POST", body });
+export const reopenOrder = (id) => request(`/orders/${id}/reopen`, { method: "POST", body: {} });
+export const setOrderPayment = (id, status) => request(`/orders/${id}/payment`, { method: "POST", body: { status } });
+export const addOrderNote = (id, text) => request(`/orders/${id}/notes`, { method: "POST", body: { text } });
 
 // Promo codes, offers, store settings
 export const fetchPromos = () => request("/promos");

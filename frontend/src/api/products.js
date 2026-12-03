@@ -2,6 +2,8 @@
 
 // Backend fields (pic, name, desc, price, price_usd...) -> the shape the UI components use.
 export function toCardProduct(p) {
+  const variantCounts = (p.variants ?? []).map((v) => v.stock).filter((n) => n != null);
+  const stockCount = variantCounts.length ? variantCounts.reduce((a, b) => a + b, 0) : (p.stock ?? null);
   return {
     id: p.id,
     name: p.name,
@@ -25,7 +27,9 @@ export function toCardProduct(p) {
     variantStock: p.variants || [],
     size: p.size,
     badge: p.badge,
-    inStock: p.in_stock,
+    stock: p.stock ?? null,
+    stockCount,
+    inStock: p.in_stock !== false && (stockCount === null || stockCount > 0),
     featured: p.featured,
     gender: p.gender, // optional; the shop page falls back to the men/women perfume categories
     createdAt: p.created_at,

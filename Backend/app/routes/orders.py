@@ -10,6 +10,7 @@ from app.core.config import IMAGES_DIR, settings
 from app.core.rate_limit import RateLimiter
 from app.models import Counter, Customer, Order, Product, PromoCode
 from app.models.order import StatusChange
+from app.services.customer_email import email_order_received
 from app.services.notify import notify_new_order
 from app.services.storage import save_image
 from app.services.pricing import CartLine, PricedCart, active_offers, price_cart
@@ -45,10 +46,34 @@ async def adjust_stock(order: Order, direction: int):
         if not p:
             continue
         p.sold_count = max(0, p.sold_count - direction * it.qty)
+        variant_tracked = False
         for v in p.variants:
             if v.name == it.variant and v.stock is not None:
                 v.stock = max(0, v.stock + direction * it.qty)
+                variant_tracked = True
+        if not variant_tracked and p.stock is not None:
+            p.stock = max(0, p.stock + direction * it.qty)
         await p.save()
+
+
+async def check_stock(order: Order):
+    """Before re-reserving a closed order: 400 if a tracked option no longer has enough stock."""
+    short = []
+    for it in order.items:
+        try:
+            p = await Product.get(PydanticObjectId(it.product_id))
+        except Exception:
+            p = None
+        if not p:
+            continue
+        tracked = [v for v in p.variants if v.name == it.variant and v.stock is not None]
+        for v in tracked:
+            if v.stock < it.qty:
+                short.append(f"{it.name} ({v.name}): {v.stock} left, order needs {it.qty}")
+        if not tracked and p.stock is not None and p.stock < it.qty:
+            short.append(f"{it.name}: {p.stock} left, order needs {it.qty}")
+    if short:
+        raise HTTPException(400, "Not enough stock to reopen: " + "; ".join(short))
 
 
 async def adjust_promo(order: Order, direction: int):
@@ -110,6 +135,7 @@ async def place_order(body: CheckoutIn, background: BackgroundTasks):
     await adjust_stock(order, -1)
     await adjust_promo(order, -1)
     background.add_task(notify_new_order, order)
+    background.add_task(email_order_received, order)
     return OrderCreated(id=str(order.id), number=order.number, subtotal=order.subtotal, discount=order.discount,
                         shipping=order.shipping, total=order.total, currency=order.currency)
 

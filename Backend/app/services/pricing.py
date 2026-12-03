@@ -120,6 +120,7 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
             problem(f"'{p.name}' has no price yet, please contact us to order it")
             continue
         pic = p.pic
+        variant_tracked = False
         if p.variants:
             names = {v.name: v for v in p.variants}
             if line.variant not in names:
@@ -127,11 +128,19 @@ async def price_cart(lines: List[CartLine], currency: str, promo_code: Optional[
                     raise HTTPException(400, f"Please choose an option for '{p.name}': {', '.join(names)}")
             else:
                 v = names[line.variant]
-                if v.stock is not None and v.stock < line.qty:
-                    problem(f"Only {v.stock} left of '{p.name}' ({v.name})")
-                    if strict:
-                        continue
+                if v.stock is not None:
+                    variant_tracked = True
+                    if v.stock < line.qty:
+                        msg = f"'{p.name}' ({v.name}) is out of stock" if v.stock == 0 else f"Only {v.stock} left of '{p.name}' ({v.name})"
+                        problem(msg)
+                        if strict:
+                            continue
                 pic = v.pic or pic
+        if not variant_tracked and p.stock is not None and p.stock < line.qty:
+            msg = f"'{p.name}' is out of stock" if p.stock == 0 else f"Only {p.stock} left of '{p.name}'"
+            problem(msg)
+            if strict:
+                continue
         clean_custom: Dict[str, str] = {}
         extras = 0.0
         bad_extra = False

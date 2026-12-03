@@ -7,7 +7,7 @@ export const EMPTY_PRODUCT = {
   category: "", gender: "", material: "", size: "", badge: "",
   pic: "", pics: [], tags: "",
   variants: [], customizations: [], sections: [], related_ids: [],
-  in_stock: true, featured: false, is_active: true,
+  in_stock: true, stock: "", featured: false, is_active: true,
 };
 
 const str = (v) => (v == null ? "" : String(v));
@@ -29,6 +29,7 @@ export function toForm(p) {
     customizations: (p.customizations ?? []).map((c) => ({ ...c })),
     sections: (p.sections ?? []).map((s) => ({ title: s.title ?? "", body: s.body ?? "", title_ar: s.title_ar ?? "", body_ar: s.body_ar ?? "" })),
     related_ids: [...(p.related_ids ?? [])],
+    stock: str(p.stock),
   };
 }
 
@@ -75,6 +76,7 @@ export function toBody(f) {
       .map((s) => ({ title: s.title.trim(), body: s.body.trim(), title_ar: orNull(s.title_ar), body_ar: orNull(s.body_ar) })),
     related_ids: f.related_ids,
     in_stock: f.in_stock,
+    stock: num(f.stock),
     featured: f.featured,
     is_active: f.is_active,
   };

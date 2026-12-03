@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
+import NotFoundPage from "./NotFoundPage";
 import { Heart, Check } from "lucide-react";
 import { useProduct } from "../hooks/useProduct";
 import { useShopStore } from "../store/useShopStore";
@@ -19,16 +20,16 @@ export default function ProductPage() {
   const { product, loading } = useProduct(id);
 
   if (!product) {
+    if (loading)
+      return (
+        <div className="max-w-7xl w-full mx-auto px-4 lg:px-8 py-16 text-center">
+          <p className="font-headline text-headline-md text-ink">Loading…</p>
+        </div>
+      );
+    // unknown or deleted piece: the full-screen 404 page, covering the shop header and footer
     return (
-      <div className="max-w-7xl w-full mx-auto px-4 lg:px-8 py-16 text-center flex flex-col items-center gap-4">
-        <p className="font-headline text-headline-md text-ink">
-          {loading ? "Loading…" : "We couldn't find this piece."}
-        </p>
-        {!loading && (
-          <Link to="/" className="font-label text-label-lg text-deep-teal-text underline underline-offset-4">
-            Back to home
-          </Link>
-        )}
+      <div className="fixed inset-0 z-[60] overflow-y-auto bg-pearl">
+        <NotFoundPage />
       </div>
     );
   }
@@ -60,15 +61,25 @@ function ProductView({ product }) {
     if (byPic >= 0) return byPic;
     return images.findIndex((src) => src.toLowerCase().includes(v));
   };
+  const hasTrackedVariant = product.variantStock?.some((x) => x.stock != null);
+  const stockFor = (v) => {
+    const match = product.variantStock?.find((x) => x.name?.toLowerCase() === v);
+    if (match?.stock != null) return match.stock;
+    return hasTrackedVariant ? null : product.stock;
+  };
+  const availableStock = stockFor(variant);
   const chooseVariant = (v) => {
     setVariant(v);
+    const nextStock = stockFor(v);
+    if (nextStock != null && nextStock > 0) setQty((q) => Math.min(q, nextStock));
     const i = photoFor(v);
     if (i >= 0) setPhoto(i);
   };
   const price = formatPrice(product, currency);
   const compareAt = formatCompareAt(product, currency);
   const hasPrice = product.priceEGP != null;
-  const canBuy = hasPrice && product.inStock !== false;
+  const isOutOfStock = product.inStock === false || availableStock === 0;
+  const canBuy = hasPrice && !isOutOfStock;
 
   // "Save EGP 50" when there's an old price
   const useUSD = currency === "USD" && product.priceUSD != null;
@@ -105,7 +116,7 @@ function ProductView({ product }) {
 
   const addLabel = !hasPrice
     ? "Price on request"
-    : product.inStock === false
+    : isOutOfStock
       ? "Out of stock"
       : added
         ? "Added to cart"
@@ -177,11 +188,21 @@ function ProductView({ product }) {
             showErrors={showErrors}
           />
 
+          {availableStock != null && (
+            <p className={`font-label text-label-md tabular-nums ${availableStock <= 2 ? "text-error" : "text-deep-teal-text"}`}>
+              {availableStock === 0
+                ? "Out of stock"
+                : availableStock <= 2
+                  ? `Only ${availableStock} left in stock`
+                  : `${availableStock} in stock`}
+            </p>
+          )}
+
           {/* quantity + actions */}
           <div className="flex items-center justify-between gap-3 lg:justify-start lg:gap-4 pt-1 lg:pt-2">
             <div className="flex items-center gap-3">
               <span className="font-label text-label-md text-ink lg:sr-only">Quantity</span>
-              <QuantitySelector value={qty} onChange={setQty} />
+              <QuantitySelector value={qty} onChange={setQty} max={availableStock > 0 ? availableStock : undefined} />
             </div>
 
             <button type="button" onClick={handleAdd} disabled={!canBuy} className={`hidden lg:inline-flex flex-1 ${addBtn}`}>

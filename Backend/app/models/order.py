@@ -1,10 +1,17 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Literal, Optional
 
 from beanie import Document, Indexed
+from pymongo import ASCENDING, IndexModel
 from pydantic import BaseModel, Field
 
-OrderStatus = Literal["new", "confirmed", "shipped", "delivered", "cancelled"]
+# new = "Pending". "shipped" is kept for old orders (shown as "Out for delivery").
+OrderStatus = Literal["new", "confirmed", "preparing", "picked_up", "out_for_delivery", "shipped",
+                      "delivered", "cancelled", "rejected"]
+CLOSED_STATUSES = {"cancelled", "rejected"}  # stock and promo uses are given back in these
+PaymentStatus = Literal["pending", "paid", "not_received"]
+REJECTED_KEEP = timedelta(days=2)  # how long a rejected order stays before it is erased
+RejectReason = Literal["Out of stock", "Payment not received", "Invalid address", "Customer request", "Other"]
 
 
 def now():
@@ -42,6 +49,18 @@ class Discount(BaseModel):
 class StatusChange(BaseModel):
     status: OrderStatus
     at: datetime = Field(default_factory=now)
+    by: str = "System"  # "System" | "Customer" | "Youanna" (admin)
+    note: Optional[str] = None
+    reason: Optional[str] = None
+    tracking_number: Optional[str] = None
+
+
+class OrderNote(BaseModel):
+    """Internal admin note, never emailed."""
+
+    text: str
+    at: datetime = Field(default_factory=now)
+    by: str = "Youanna"
 
 
 class Order(Document):
@@ -58,12 +77,24 @@ class Order(Document):
     total: float  # without shipping when shipping is None
     currency: Literal["EGP", "USD"] = "EGP"
     payment: str = "cod"  # cod | instapay
+    payment_status: PaymentStatus = "pending"
+    payment_ref: Optional[str] = None
+    payment_proof: Optional[str] = None  # url of a payment screenshot
+    reject_reason: Optional[str] = None
+    reject_message: Optional[str] = None  # shown to the customer in the email
+    rejected_at: Optional[datetime] = None
+    # Rejected orders are erased automatically 2 days after rejection (MongoDB TTL index below).
+    # Cleared when the order is reopened.
+    purge_at: Optional[datetime] = None
+    tracking_number: Optional[str] = None
+    notes: List[OrderNote] = Field(default_factory=list)
     history: List[StatusChange] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
 
     class Settings:
         name = "orders"
+        indexes = [IndexModel([("purge_at", ASCENDING)], name="purge_rejected", expireAfterSeconds=0)]
 
 
 class Counter(Document):

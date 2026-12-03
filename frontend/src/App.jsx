@@ -18,6 +18,7 @@ import AdminPromos from "./pages/admin/AdminPromos";
 import AdminOffers from "./pages/admin/AdminOffers";
 import AdminSettings from "./pages/admin/AdminSettings";
 import AdminProductEdit from "./pages/admin/AdminProductEdit";
+import AdminOrderDetail from "./pages/admin/AdminOrderDetail";
 import SiteLockGate from "./components/layout/SiteLockGate";
 import ScrollToTop from "./components/layout/ScrollToTop";
 
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="orders" element={<AdminOrders />} />
+          <Route path="orders/:id" element={<AdminOrderDetail />} />
           <Route path="products" element={<AdminProducts />} />
           <Route path="promos" element={<AdminPromos />} />
           <Route path="offers" element={<AdminOffers />} />

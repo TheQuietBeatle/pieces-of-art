@@ -34,14 +34,15 @@ def order_text(o: Order) -> str:
     return "\n".join(lines)
 
 
-async def send_email(to: str, subject: str, text: str) -> str:
+async def send_email(to: str, subject: str, text: str, html: str = None) -> str:
     if not settings.RESEND_API_KEY:
         return "email off (no RESEND_API_KEY)"
     async with httpx.AsyncClient(timeout=15) as client:
         r = await client.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
-            json={"from": settings.NOTIFY_EMAIL_FROM, "to": [to], "subject": subject, "text": text},
+            json={"from": settings.NOTIFY_EMAIL_FROM, "to": [to], "subject": subject, "text": text,
+                  **({"html": html} if html else {})},
         )
     return "email sent" if r.status_code < 300 else f"email failed: {r.status_code} {r.text[:200]}"
 

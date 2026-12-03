@@ -26,6 +26,15 @@ class Customization(BaseModel):
     extra_price_usd: Optional[float] = None
 
 
+class Section(BaseModel):
+    """An extra block on the product page, e.g. "Materials & care" (shown as a collapsible section)."""
+
+    title: str
+    body: str = ""
+    title_ar: Optional[str] = None
+    body_ar: Optional[str] = None
+
+
 class Product(Document):
     # --- core fields (what Oga asked for: id, pic, name, desc, price) ---
     # id is MongoDB's own _id, returned to the frontend as "id".
@@ -50,8 +59,14 @@ class Product(Document):
     pics: List[str] = Field(default_factory=list)  # extra photos
     variants: List[Variant] = Field(default_factory=list)
     size: Optional[str] = None  # e.g. "50 ml" for perfumes
+    subtitle: Optional[str] = None  # small line above the name, e.g. "Set of 5 bracelets · Stainless steel"
+    subtitle_ar: Optional[str] = None
+    sku: Optional[str] = None  # the shop's own code, e.g. "POA-BR-005"
+    sections: List[Section] = Field(default_factory=list)  # extra collapsible blocks (care, shipping...)
+    related_ids: List[str] = Field(default_factory=list)  # hand-picked "You may also like" (shown first)
     badge: Optional[str] = None  # e.g. "Buy 2 get 1" (offers engine comes later)
     in_stock: bool = True  # admin "mark out of stock" switch
+    stock: Optional[int] = Field(default=None, ge=0)  # None = not tracked (used when variants don't track stock)
     featured: bool = False  # shows in "New arrivals"
     is_active: bool = True  # hidden from the shop when False
     is_sample: bool = False  # created by seed.py, safe to delete

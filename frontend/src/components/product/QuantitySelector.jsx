@@ -1,6 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 
-export default function QuantitySelector({ value, onChange }) {
+export default function QuantitySelector({ value, onChange, max = Infinity }) {
   const btn =
     "size-9 lg:size-11 flex items-center justify-center text-ink hover:text-deep-teal-text disabled:opacity-40";
   return (
@@ -17,7 +17,13 @@ export default function QuantitySelector({ value, onChange }) {
       <span className="w-8 lg:w-10 text-center font-body text-body-md tabular-nums" aria-live="polite">
         {value}
       </span>
-      <button type="button" aria-label="Increase quantity" className={btn} onClick={() => onChange(value + 1)}>
+      <button
+        type="button"
+        aria-label="Increase quantity"
+        className={btn}
+        disabled={max != null && value >= max}
+        onClick={() => onChange(max != null ? Math.min(max, value + 1) : value + 1)}
+      >
         <Plus size={18} />
       </button>
     </div>

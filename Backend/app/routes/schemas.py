@@ -3,6 +3,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel
 
+from app.models.product import Section
 from app.models import Category, Customization, Product, Variant
 
 
@@ -35,8 +36,14 @@ class ProductOut(BaseModel):
     pics: List[str] = []
     variants: List[Variant] = []
     size: Optional[str] = None
+    subtitle: Optional[str] = None
+    subtitle_ar: Optional[str] = None
+    sku: Optional[str] = None
+    sections: List[Section] = []
+    related_ids: List[str] = []
     badge: Optional[str] = None
     in_stock: bool
+    stock: Optional[int] = None
     featured: bool
     created_at: datetime
 

@@ -10,7 +10,7 @@ const EMPTY = {
   category: "", gender: "", material: "", size: "", badge: "",
   pic: "", pics: "", tags: "",
   variants: [], customizations: [],
-  in_stock: true, featured: false, is_active: true,
+  in_stock: true, stock: "", featured: false, is_active: true,
 };
 
 // backend product -> form strings
@@ -26,6 +26,7 @@ function toForm(p) {
     tags: (p.tags ?? []).join(", "),
     variants: (p.variants ?? []).map((v) => ({ name: v.name ?? "", stock: str(v.stock), pic: v.pic ?? "" })),
     customizations: (p.customizations ?? []).map((c) => ({ ...c })),
+    stock: str(p.stock),
   };
 }
 
@@ -62,6 +63,7 @@ function toBody(f) {
         extra_price_usd: num(c.extra_price_usd),
       })),
     in_stock: f.in_stock,
+    stock: num(f.stock),
     featured: f.featured,
     is_active: f.is_active,
   };
@@ -324,9 +326,13 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
       {error && <p className="font-body text-body-sm text-error">{error}</p>}
 
       <div className="flex items-center justify-between gap-3 flex-wrap pt-2 border-t border-stone/25">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
           <label className="flex items-center gap-2 font-label text-label-sm text-ink">
             <input type="checkbox" checked={f.in_stock} onChange={set("in_stock")} className="accent-deep-teal" /> In stock
+          </label>
+          <label className="flex items-center gap-2 font-label text-label-sm text-ink">
+            <span>Stock</span>
+            <input type="number" min="0" value={f.stock ?? ""} onChange={set("stock")} placeholder="∞" aria-label="Number in stock" className={`${input} w-20 tabular-nums`} />
           </label>
           <label className="flex items-center gap-2 font-label text-label-sm text-ink">
             <input type="checkbox" checked={f.featured} onChange={set("featured")} className="accent-deep-teal" /> Featured

@@ -7,7 +7,7 @@ Run from the Backend folder:
 Columns (only name and price are required; see products_template.csv):
     name, name_ar, desc, desc_ar, price, price_usd, compare_at_price,
     compare_at_price_usd, material, gender, tags, category, pic, pics, variants,
-    customization, size, badge, in_stock, featured
+    customization, size, badge, stock, in_stock, featured
   - price      EGP. price_usd is set separately (not converted).
                Leave price empty if it isn't decided yet ("price on request").
   - category   one of: bracelets, necklaces, rings, earrings, men, women,
@@ -16,6 +16,7 @@ Columns (only name and price are required; see products_template.csv):
   - pics       extra photos, separated by |
   - variants   e.g.  silver|gold   or with stock  silver:5|gold:3
                add a photo per option with @   silver@star-silver.jpg|gold:3@star-gold.jpg
+  - stock      number in stock (empty = not counted; keeps existing DB stock if blank)
   - in_stock / featured   yes or no
   - compare_at_price       old EGP price, shown crossed out (e.g. 450 when on offer for 400)
   - material               e.g. Stainless steel
@@ -26,7 +27,7 @@ Columns (only name and price are required; see products_template.csv):
 A row whose name already exists updates that product instead of adding a copy.
 For an existing product, an EMPTY cell in these columns keeps what the database already has
 (so changes made in the admin page aren't wiped): price_usd, compare_at_price(_usd), name_ar,
-desc_ar, material, gender, tags, size, badge, customization.
+desc_ar, material, gender, tags, size, badge, stock, customization.
 """
 import asyncio
 import csv
@@ -37,7 +38,7 @@ from app.core.db import close_db, connect_db
 from app.models import Category, Customization, Product, Variant
 
 KEEP_IF_EMPTY = ("price_usd", "compare_at_price", "compare_at_price_usd", "name_ar", "desc_ar", "material",
-                 "gender", "tags", "size", "badge", "customizations")
+                 "gender", "tags", "size", "badge", "stock", "customizations")
 YES = {"yes", "y", "true", "1", "نعم"}
 
 
@@ -178,6 +179,7 @@ async def main():
                 size=text(row.get("size")) or None,
                 badge=text(row.get("badge")) or None,
                 in_stock=text(row.get("in_stock")).lower() in YES if text(row.get("in_stock")) else True,
+                stock=int(num(row.get("stock"))) if num(row.get("stock")) is not None else None,
                 featured=text(row.get("featured")).lower() in YES,
                 is_sample=False,
             )

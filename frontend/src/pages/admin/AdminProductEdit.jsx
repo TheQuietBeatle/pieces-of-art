@@ -206,7 +206,9 @@ function Editor() {
   const variantUploader = useUploader((urls) => setModal((m) => m && { ...m, draft: { ...m.draft, pic: urls[0] } }), setPhotoError);
 
   const variantStock = f.variants.filter((v) => v.stock !== "").map((v) => Number(v.stock)).filter((n) => Number.isFinite(n) && n >= 0);
-  const stockTotal = f.variants.some((v) => v.stock !== "") ? variantStock.reduce((a, b) => a + b, 0) : null;
+  const hasVariantStock = f.variants.some((v) => v.stock !== "");
+  const prodStock = f.stock !== "" && Number.isFinite(Number(f.stock)) && Number(f.stock) >= 0 ? Number(f.stock) : null;
+  const stockTotal = hasVariantStock ? variantStock.reduce((a, b) => a + b, 0) : prodStock;
   const stockText = !f.in_stock || stockTotal === 0 ? "Sold out" : stockTotal != null ? `In Stock (${stockTotal})` : "In Stock";
 
   const price = Number(f.price);
@@ -801,7 +803,7 @@ function MoreSettings({ f, patch, categories, isNew, onDelete }) {
   const setRow = (i, k, v) => patch({ customizations: f.customizations.map((r, j) => (j === i ? { ...r, [k]: v } : r)) });
   return (
     <Card title="More settings">
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <Field label="Category">
           <select value={f.category} onChange={set("category")} className={input}>
             <option value="">Choose…</option>
@@ -820,6 +822,9 @@ function MoreSettings({ f, patch, categories, isNew, onDelete }) {
         </Field>
         <Field label="Material"><input value={f.material ?? ""} onChange={set("material")} placeholder="Stainless steel" className={input} /></Field>
         <Field label="Size"><input value={f.size ?? ""} onChange={set("size")} placeholder="100 ml" className={input} /></Field>
+        <Field label="Stock (empty = unlimited)">
+          <input type="number" min="0" value={f.stock ?? ""} onChange={set("stock")} placeholder="Not counted" className={`${input} tabular-nums`} />
+        </Field>
         <Field label="Tags (comma separated)" className="col-span-2 lg:col-span-1"><input value={f.tags} onChange={set("tags")} placeholder="gold, gift, minimal" className={input} /></Field>
       </div>
 

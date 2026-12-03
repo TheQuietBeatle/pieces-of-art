@@ -6,14 +6,16 @@ from pathlib import Path
 from typing import Dict, List, Literal, Optional
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.security import check_password, create_token, require_admin
 from app.models import Category, Customization, Order, Product, Variant
-from app.models.order import OrderStatus, StatusChange
-from app.routes.orders import adjust_promo, adjust_stock
+from app.models.order import CLOSED_STATUSES, REJECTED_KEEP, OrderNote, OrderStatus, RejectReason, StatusChange
+from app.models.product import Section
+from app.routes.orders import adjust_promo, adjust_stock, check_stock
+from app.services.customer_email import email_status_change
 from app.services.notify import whatsapp_link
 from app.services.storage import save_image
 from app.routes.schemas import ProductOut, product_out
@@ -68,8 +70,14 @@ class ProductIn(BaseModel):
     pics: List[str] = []
     variants: List[Variant] = []
     size: Optional[str] = None
+    subtitle: Optional[str] = None
+    subtitle_ar: Optional[str] = None
+    sku: Optional[str] = None
+    sections: List[Section] = []
+    related_ids: List[str] = []
     badge: Optional[str] = None
     in_stock: bool = True
+    stock: Optional[int] = Field(default=None, ge=0)
     featured: bool = False
     is_active: bool = True
 
@@ -95,8 +103,14 @@ class ProductPatch(BaseModel):
     pics: Optional[List[str]] = None
     variants: Optional[List[Variant]] = None
     size: Optional[str] = None
+    subtitle: Optional[str] = None
+    subtitle_ar: Optional[str] = None
+    sku: Optional[str] = None
+    sections: Optional[List[Section]] = None
+    related_ids: Optional[List[str]] = None
     badge: Optional[str] = None
     in_stock: Optional[bool] = None
+    stock: Optional[int] = Field(default=None, ge=0)
     featured: Optional[bool] = None
     is_active: Optional[bool] = None
 
@@ -129,7 +143,7 @@ async def admin_list_products(
     elif status == "hidden":
         filters["is_active"] = False
     elif status == "out_of_stock":
-        filters["in_stock"] = False
+        filters["$or"] = [{"in_stock": False}, {"stock": 0}]
     if q:
         filters["name"] = {"$regex": q, "$options": "i"}
     items = await Product.find(filters).sort("-created_at").to_list()
@@ -158,7 +172,7 @@ async def admin_update_product(product_id: str, body: ProductPatch):
         changes["tags"] = clean_tags(changes["tags"] or [])
     for k, v in changes.items():
         if k in {"name", "desc", "pic", "category", "tags", "pics", "variants", "customizations",
-                 "in_stock", "featured", "is_active"} and v is None:
+                 "sections", "related_ids", "in_stock", "featured", "is_active"} and v is None:
             continue  # these can't be empty/null
         setattr(p, k, v)
     await p.save()
@@ -191,6 +205,15 @@ class OrderOut(BaseModel):
     currency: str
     payment: str
     history: List[dict] = []
+    payment_status: str = "pending"
+    payment_ref: Optional[str] = None
+    payment_proof: Optional[str] = None
+    reject_reason: Optional[str] = None
+    reject_message: Optional[str] = None
+    rejected_at: Optional[datetime] = None
+    tracking_number: Optional[str] = None
+    purge_at: Optional[datetime] = None  # when a rejected order will be erased
+    notes: List[dict] = []
     whatsapp_link: str = ""  # opens a WhatsApp chat with the customer
 
 
@@ -235,24 +258,134 @@ async def admin_get_order(order_id: str):
     return order_out(await load_order(order_id))
 
 
+class CustomerPatch(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    phone: Optional[str] = Field(default=None, min_length=4, max_length=40)
+    email: Optional[str] = Field(default=None, max_length=254)
+    address: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    city: Optional[str] = Field(default=None, max_length=100)
+    country: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
 class OrderPatch(BaseModel):
-    status: OrderStatus
+    """Send only what changes."""
+
+    status: Optional[OrderStatus] = None
+    note: Optional[str] = Field(default=None, max_length=500)  # goes on the history entry
+    tracking_number: Optional[str] = Field(default=None, max_length=80)
+    notify: bool = True  # email the customer about a status change
+    customer: Optional[CustomerPatch] = None
+    shipping: Optional[float] = Field(default=None, ge=0)  # confirmed shipping fee; total is recalculated
+
+
+async def set_status(o: Order, status: str, background: BackgroundTasks, notify: bool, **change):
+    """Move an order to a new status: stock/promo bookkeeping, history entry, optional email."""
+    was_closed, now_closed = o.status in CLOSED_STATUSES, status in CLOSED_STATUSES
+    if now_closed and not was_closed:
+        await adjust_stock(o, +1)  # give stock back, lower sold count
+        await adjust_promo(o, +1)
+    elif was_closed and not now_closed:
+        await check_stock(o)
+        await adjust_stock(o, -1)
+        await adjust_promo(o, -1)
+    if status != "rejected":
+        o.purge_at = None  # reopened or moved on: keep it
+    o.status = status
+    o.history.append(StatusChange(status=status, by=ADMIN_NAME, **change))
+    o.updated_at = datetime.now(timezone.utc)
+    await o.save()
+    if notify:
+        background.add_task(email_status_change, o)  # only sends if the customer gave an email
+
+
+ADMIN_NAME = "Youanna"
 
 
 @router.patch("/orders/{order_id}", response_model=OrderOut, dependencies=auth)
-async def admin_update_order(order_id: str, body: OrderPatch):
+async def admin_update_order(order_id: str, body: OrderPatch, background: BackgroundTasks):
     o = await load_order(order_id)
-    if body.status != o.status:
-        if body.status == "cancelled":
-            await adjust_stock(o, +1)  # give stock back, lower sold count
-            await adjust_promo(o, +1)
-        elif o.status == "cancelled":
-            await adjust_stock(o, -1)
-            await adjust_promo(o, -1)
-        o.status = body.status
-        o.history.append(StatusChange(status=body.status))
+    sent = body.model_dump(exclude_unset=True)
+    if body.tracking_number is not None:
+        o.tracking_number = body.tracking_number.strip() or None
+    if body.customer is not None:
+        for k, v in body.customer.model_dump(exclude_unset=True).items():
+            if v is None and k in {"name", "phone", "address"}:
+                continue  # required fields can't be emptied
+            setattr(o.customer, k, v)
+    if "shipping" in sent:
+        o.shipping = body.shipping
+        o.total = round(o.subtotal - o.discount + (o.shipping or 0), 2)
+    if body.status and body.status != o.status:
+        if body.status == "rejected":
+            raise HTTPException(400, "Use POST /api/admin/orders/{id}/reject to reject an order")
+        await set_status(o, body.status, background, body.notify, note=body.note,
+                         tracking_number=o.tracking_number if body.status in {"picked_up", "out_for_delivery", "shipped"} else None)
+    else:
+        if body.note:
+            o.notes.append(OrderNote(text=body.note, by=ADMIN_NAME))
         o.updated_at = datetime.now(timezone.utc)
         await o.save()
+    return order_out(o)
+
+
+class RejectIn(BaseModel):
+    reason: RejectReason
+    message: Optional[str] = Field(default=None, max_length=1000)
+    notify: bool = True
+
+
+@router.post("/orders/{order_id}/reject", response_model=OrderOut, dependencies=auth)
+async def admin_reject_order(order_id: str, body: RejectIn, background: BackgroundTasks):
+    o = await load_order(order_id)
+    if o.status == "rejected":
+        raise HTTPException(400, "This order is already rejected")
+    if o.status == "delivered":
+        raise HTTPException(400, "A delivered order can't be rejected")
+    o.reject_reason, o.reject_message = body.reason, (body.message or "").strip() or None
+    o.rejected_at = datetime.now(timezone.utc)
+    o.purge_at = o.rejected_at + REJECTED_KEEP  # erased automatically after this unless reopened
+    await set_status(o, "rejected", background, body.notify, reason=body.reason, note=o.reject_message)
+    return order_out(o)
+
+
+@router.post("/orders/{order_id}/reopen", response_model=OrderOut, dependencies=auth)
+async def admin_reopen_order(order_id: str, background: BackgroundTasks):
+    o = await load_order(order_id)
+    if o.status not in CLOSED_STATUSES:
+        raise HTTPException(400, "Only rejected or cancelled orders can be reopened")
+    await set_status(o, "new", background, False, note="Reopened")
+    return order_out(o)
+
+
+class PaymentIn(BaseModel):
+    status: Literal["paid", "not_received"]
+    ref: Optional[str] = Field(default=None, max_length=120)
+
+
+@router.post("/orders/{order_id}/payment", response_model=OrderOut, dependencies=auth)
+async def admin_order_payment(order_id: str, body: PaymentIn):
+    o = await load_order(order_id)
+    o.payment_status = body.status
+    if body.ref:
+        o.payment_ref = body.ref.strip()
+    o.history.append(StatusChange(status=o.status, by=ADMIN_NAME,
+                                  note="Marked as paid" if body.status == "paid" else "Payment not received"))
+    o.updated_at = datetime.now(timezone.utc)
+    await o.save()
+    return order_out(o)
+
+
+class NoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/orders/{order_id}/notes", response_model=OrderOut, dependencies=auth)
+async def admin_order_note(order_id: str, body: NoteIn):
+    o = await load_order(order_id)
+    o.notes.append(OrderNote(text=body.text.strip(), by=ADMIN_NAME))
+    o.updated_at = datetime.now(timezone.utc)
+    await o.save()
     return order_out(o)
 
 
@@ -272,13 +405,15 @@ LOW_STOCK = 2
 
 
 def is_low(p: Product) -> bool:
-    return (not p.in_stock) or any(v.stock is not None and v.stock <= LOW_STOCK for v in p.variants)
+    if not p.in_stock or (p.stock is not None and p.stock <= LOW_STOCK):
+        return True
+    return any(v.stock is not None and v.stock <= LOW_STOCK for v in p.variants)
 
 
 @router.get("/stats", response_model=StatsOut, dependencies=auth)
 async def admin_stats():
     start = datetime.combine(datetime.now(timezone.utc).date(), time.min, tzinfo=timezone.utc)
-    orders = await Order.find(Order.status != "cancelled").to_list()
+    orders = await Order.find({"status": {"$nin": list(CLOSED_STATUSES)}}).to_list()
     today = [o for o in orders if (o.created_at.replace(tzinfo=o.created_at.tzinfo or timezone.utc)) >= start]
     prods = await Product.find({"is_active": True, "is_sample": {"$ne": True}}).to_list()
     low = [p for p in prods if is_low(p)]

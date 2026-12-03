@@ -64,7 +64,7 @@ async def _load(product_id: str) -> Product:
 
 @router.get("/{product_id}/related", response_model=List[ProductOut])
 async def related_products(product_id: str, limit: int = Query(4, ge=1, le=20)):
-    """'You may also like': ranked by shared tags, then same category, then same gender."""
+    """'You may also like': the admin's picks (related_ids) first, then by shared tags, category, gender."""
     base = await _load(product_id)
     tags = set(base.tags)
     others = await Product.find({"is_active": True, "_id": {"$ne": base.id}}).to_list()
@@ -76,6 +76,9 @@ async def related_products(product_id: str, limit: int = Query(4, ge=1, le=20)):
         return (shared * 3 + same_cat * 2 + same_gender, p.in_stock, p.sold_count)
 
     ranked = sorted(others, key=score, reverse=True)
+    picked = {str(p.id): p for p in others if str(p.id) in base.related_ids}
+    first = [picked[i] for i in base.related_ids if i in picked]
+    ranked = first + [p for p in ranked if str(p.id) not in picked]
     return [product_out(p) for p in ranked[:limit]]
 
 

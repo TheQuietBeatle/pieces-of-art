@@ -35,7 +35,9 @@ export default function AdminDashboard() {
         <Kpi label="Today's orders" value={s.today_orders} />
         <Kpi label="Pending" value={s.pending_orders} />
         <Kpi label="Revenue (EGP)" value={s.revenue_egp != null ? Number(s.revenue_egp).toLocaleString("en-US") : null} />
-        <Kpi label="Low stock" value={s.low_stock} danger={s.low_stock > 0} />
+        <Link to="/admin/products?stock=low" className="rounded-md hover:ring-2 hover:ring-diamond-teal" title="See and restock low-stock products">
+          <Kpi label="Low stock" value={s.low_stock} danger={s.low_stock > 0} />
+        </Link>
       </section>
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">

@@ -1,21 +1,18 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { fetchOrders, updateOrderStatus, ORDER_STATUSES } from "../../api/admin";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { fetchOrders, ORDER_STATUSES } from "../../api/admin";
 import { useAdminData } from "../../hooks/useAdminData";
 import PageHeader from "../../components/admin/PageHeader";
 import StatusPill, { statusLabel } from "../../components/admin/StatusPill";
-import OrderDetail from "../../components/admin/OrderDetail";
 import Notice from "../../components/admin/Notice";
 import { money, pillInput, panel, shortDate, th } from "../../components/admin/adminUi";
 
 export default function AdminOrders() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  const openId = params.get("open");
 
   // search after typing stops
   useEffect(() => {
@@ -23,23 +20,12 @@ export default function AdminOrders() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const { data, error, loading, setData } = useAdminData(() => fetchOrders({ status, q: query }), [status, query]);
+  const { data, error, loading } = useAdminData(() => fetchOrders({ status, q: query }), [status, query]);
   const orders = data ?? [];
-  const open = orders.find((o) => String(o.id) === openId);
-  const select = (id) => setParams(id ? { open: id } : {}, { replace: true });
+  const select = (id) => navigate(`/admin/orders/${id}`);
 
-  const changeStatus = async (next) => {
-    setSaving(true);
-    setSaveError("");
-    try {
-      const updated = await updateOrderStatus(open.id, next);
-      setData((list) => list.map((o) => (o.id === open.id ? { ...o, ...(updated ?? {}), status: next } : o)));
-    } catch (e) {
-      setSaveError(e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+  // old ?open=<id> links open the full order page
+  if (params.get("open")) return <Navigate to={`/admin/orders/${params.get("open")}`} replace />;
 
   return (
     <>
@@ -54,13 +40,12 @@ export default function AdminOrders() {
       </PageHeader>
 
       {error && <Notice tone="error">{error.message}</Notice>}
-      {saveError && <Notice tone="error">{saveError}</Notice>}
       {!error && !loading && !orders.length && <Notice>No orders{status || query ? " match these filters" : " yet"}.</Notice>}
 
       {orders.length > 0 && (
-        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:items-start">
+        <div className="flex flex-col gap-6">
           {/* table on desktop, cards on mobile */}
-          <div className={`lg:col-span-7 ${open ? "hidden lg:block" : ""}`}>
+          <div>
             <div className={`${panel} overflow-hidden hidden lg:block`}>
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -78,7 +63,7 @@ export default function AdminOrders() {
                     <tr
                       key={o.id}
                       onClick={() => select(o.id)}
-                      className={`cursor-pointer ${o === open ? "bg-mist-teal/50" : "hover:bg-sand/40"}`}
+                      className="cursor-pointer hover:bg-sand/40"
                     >
                       <td className="px-4 py-3.5 font-label text-label-md text-ink tabular-nums">#{o.number ?? o.id}</td>
                       <td className="px-4 py-3.5 font-body text-body-sm text-stone-text">{shortDate(o.created_at)}</td>
@@ -114,15 +99,6 @@ export default function AdminOrders() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 lg:sticky lg:top-8">
-            {open ? (
-              <OrderDetail order={open} onStatus={changeStatus} onClose={() => select(null)} saving={saving} />
-            ) : (
-              <p className="hidden lg:block rounded-md bg-sand border border-stone/30 p-6 font-body text-body-sm text-stone-text">
-                Select an order to see the customer details and items.
-              </p>
-            )}
-          </div>
         </div>
       )}
     </>

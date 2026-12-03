@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import IMAGES_DIR, settings
 from app.core.db import close_db, connect_db
-from app.routes import admin, categories, orders, products
+from app.routes import admin, categories, marketing_admin, orders, products, site
+from app.routes.site import site_lock_middleware
 
 
 @asynccontextmanager
@@ -17,6 +18,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Pieces of Art API", lifespan=lifespan)
+
+# Added before CORS so CORS stays the outer layer (423 replies still get CORS headers).
+app.middleware("http")(site_lock_middleware)
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    return response
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,6 +48,8 @@ app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(orders.router)
 app.include_router(admin.router)
+app.include_router(marketing_admin.router)
+app.include_router(site.router)
 
 
 @app.get("/api/health")

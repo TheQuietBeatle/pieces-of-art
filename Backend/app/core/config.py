@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     ADMIN_TOKEN_HOURS: int = 12
     MAX_UPLOAD_MB: int = 8
 
+    # New-order alerts (optional; see app/services/notify.py)
+    RESEND_API_KEY: str = ""
+    NOTIFY_EMAIL_FROM: str = "Pieces of Art <onboarding@resend.dev>"
+    CALLMEBOT_API_KEY: str = ""
+
 
 settings = Settings()
 IMAGES_DIR = BACKEND_DIR / "images"

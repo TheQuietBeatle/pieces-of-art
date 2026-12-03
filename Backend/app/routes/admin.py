@@ -10,7 +10,8 @@ from app.core.config import settings
 from app.core.security import check_password, create_token, require_admin
 from app.models import Category, Customization, Order, Product, Variant
 from app.models.order import OrderStatus, StatusChange
-from app.routes.orders import adjust_stock
+from app.routes.orders import adjust_promo, adjust_stock
+from app.services.notify import whatsapp_link
 from app.routes.schemas import ProductOut, product_out
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -173,17 +174,20 @@ class OrderOut(BaseModel):
     subtotal: float
     discount: float
     discount_label: Optional[str] = None
+    discounts: List[dict] = []
     promo_code: Optional[str] = None
     shipping: float
     total: float
     currency: str
     payment: str
     history: List[dict] = []
+    whatsapp_link: str = ""  # opens a WhatsApp chat with the customer
 
 
 def order_out(o: Order) -> OrderOut:
     d = o.model_dump(mode="json", exclude={"id", "revision_id"})
-    return OrderOut(id=str(o.id), **d)
+    msg = f"Hi {o.customer.name}, this is Pieces of Art about your order #{o.number}."
+    return OrderOut(id=str(o.id), whatsapp_link=whatsapp_link(o.customer.phone, msg), **d)
 
 
 @router.get("/orders", response_model=List[OrderOut], dependencies=auth)
@@ -231,8 +235,10 @@ async def admin_update_order(order_id: str, body: OrderPatch):
     if body.status != o.status:
         if body.status == "cancelled":
             await adjust_stock(o, +1)  # give stock back, lower sold count
+            await adjust_promo(o, +1)
         elif o.status == "cancelled":
             await adjust_stock(o, -1)
+            await adjust_promo(o, -1)
         o.status = body.status
         o.history.append(StatusChange(status=body.status))
         o.updated_at = datetime.now(timezone.utc)

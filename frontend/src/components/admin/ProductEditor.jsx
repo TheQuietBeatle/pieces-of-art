@@ -53,7 +53,13 @@ function toBody(f) {
       .map((v) => ({ name: v.name.trim().toLowerCase(), stock: num(v.stock), pic: v.pic.trim() || null })),
     customizations: f.customizations
       .filter((c) => c.label?.trim())
-      .map((c) => ({ ...c, key: c.key || slug(c.label), label: c.label.trim() })),
+      .map((c) => ({
+        ...c,
+        key: c.key || slug(c.label),
+        label: c.label.trim(),
+        extra_price: num(c.extra_price),
+        extra_price_usd: num(c.extra_price_usd),
+      })),
     in_stock: f.in_stock,
     featured: f.featured,
     is_active: f.is_active,
@@ -175,7 +181,7 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
         ))}
 
         <div className="flex items-center justify-between border-t border-stone/20 pt-3">
-          <span className="font-label text-label-sm text-deep-teal-text">Customization (name / photo from customer)</span>
+          <span className="font-label text-label-sm text-deep-teal-text">Customization (name / photo from customer, optional extra cost)</span>
           <button type="button" onClick={() => addRow("customizations", { key: "", type: "text", label: "", required: true })} className="flex items-center gap-1 font-label text-label-sm text-deep-teal-text">
             <Plus size={14} /> Add
           </button>
@@ -191,6 +197,10 @@ export default function ProductEditor({ product, onSave, onDelete, onClose, busy
               <input type="checkbox" checked={!!c.required} onChange={(e) => setRow("customizations", i, "required", e.target.checked)} /> Required
             </label>
             <button type="button" onClick={() => delRow("customizations", i)} aria-label="Remove field" className="text-stone-text hover:text-error"><Trash2 size={16} /></button>
+            <div className="col-span-4 grid grid-cols-2 gap-2 -mt-1 mb-1">
+              <input type="number" min="0" value={c.extra_price ?? ""} onChange={(e) => setRow("customizations", i, "extra_price", e.target.value)} placeholder="Extra cost EGP (if filled)" aria-label="Extra cost EGP" className={`${input} min-w-0 w-full tabular-nums`} />
+              <input type="number" min="0" value={c.extra_price_usd ?? ""} onChange={(e) => setRow("customizations", i, "extra_price_usd", e.target.value)} placeholder="Extra cost USD" aria-label="Extra cost USD" className={`${input} min-w-0 w-full tabular-nums`} />
+            </div>
           </div>
         ))}
       </div>

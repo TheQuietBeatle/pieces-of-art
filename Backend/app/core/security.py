@@ -23,9 +23,10 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def create_token(subject: str = "admin") -> str:
+def create_token(subject: str = "admin", hours: int = None) -> str:
+    hours = hours or settings.ADMIN_TOKEN_HOURS
     header = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({"sub": subject, "exp": int(time.time()) + settings.ADMIN_TOKEN_HOURS * 3600}).encode())
+    payload = _b64(json.dumps({"sub": subject, "exp": int(time.time()) + hours * 3600}).encode())
     sig = _b64(hmac.new(_SECRET, f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 
@@ -53,4 +54,22 @@ def check_password(password: str) -> bool:
 async def require_admin(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
     if not creds or creds.scheme.lower() != "bearer":
         raise HTTPException(401, "Not logged in")
-    return verify_token(creds.credentials)
+    data = verify_token(creds.credentials)
+    if data.get("sub") != "admin":
+        raise HTTPException(401, "Not logged in")
+    return data
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 200_000).hex()
+    return f"{salt}${digest}"
+
+
+def password_matches(password: str, stored: str) -> bool:
+    try:
+        salt, digest = stored.split("$", 1)
+    except (AttributeError, ValueError):
+        return False
+    test = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 200_000).hex()
+    return hmac.compare_digest(test, digest)

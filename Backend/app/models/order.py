@@ -12,13 +12,13 @@ def now():
 
 
 class Customer(BaseModel):
-    name: str
-    phone: str
-    email: Optional[str] = None
-    address: str
-    city: Optional[str] = None
-    country: Optional[str] = None
-    notes: Optional[str] = None
+    name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(min_length=4, max_length=40)
+    email: Optional[str] = Field(default=None, max_length=254)
+    address: str = Field(min_length=1, max_length=300)
+    city: Optional[str] = Field(default=None, max_length=100)
+    country: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default=None, max_length=500)
 
 
 class OrderItem(BaseModel):
@@ -28,7 +28,14 @@ class OrderItem(BaseModel):
     variant: Optional[str] = None
     qty: int
     price: float  # unit price in the order currency
+    discount: float = 0  # this line's share of offer discounts
     customization: Dict[str, str] = Field(default_factory=dict)  # e.g. {"name_on_necklace": "Mariam"}
+
+
+class Discount(BaseModel):
+    kind: str  # "offer" | "promo"
+    label: str
+    amount: float
 
 
 class StatusChange(BaseModel):
@@ -42,8 +49,9 @@ class Order(Document):
     customer: Customer
     items: List[OrderItem]
     subtotal: float
-    discount: float = 0
-    discount_label: Optional[str] = None  # e.g. "Buy 2 get 1" or "Promo WELCOME10"
+    discount: float = 0  # total of all discounts
+    discount_label: Optional[str] = None  # e.g. "Buy 2 get 1 free + WELCOME10"
+    discounts: List[Discount] = Field(default_factory=list)
     promo_code: Optional[str] = None
     shipping: float = 0
     total: float

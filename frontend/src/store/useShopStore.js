@@ -21,7 +21,9 @@ export const useShopStore = create(
       wishlist: [], // product ids
       cart: [], // { key, id, variant, qty, customization }
 
+      promoCode: "", // shared by bag and checkout
       setCurrency: (currency) => set({ currency }),
+      setPromoCode: (promoCode) => set({ promoCode: promoCode.trim().toUpperCase() }),
 
       toggleWishlist: (id) =>
         set((state) => ({
@@ -46,13 +48,14 @@ export const useShopStore = create(
       setQty: (key, qty) =>
         set((state) => ({ cart: state.cart.map((i) => (i.key === key ? { ...i, qty: Math.max(1, qty) } : i)) })),
       removeFromCart: (key) => set((state) => ({ cart: state.cart.filter((i) => i.key !== key) })),
-      clearCart: () => set({ cart: [] }),
+      clearCart: () => set({ cart: [], promoCode: "" }),
     }),
     {
       name: "pieces-of-art-shop",
       version: 1,
       partialize: (s) => ({
         currency: s.currency,
+        promoCode: s.promoCode,
         wishlist: s.wishlist,
         cart: s.cart.map((i) => ({ ...i, customization: storable(i.customization) })),
       }),

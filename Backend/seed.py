@@ -30,6 +30,8 @@ CATEGORIES = [
     ("men", "Men", "رجالي", "perfumes", IMG["perfumeMen"]),
     ("women", "Women", "حريمي", "perfumes", IMG["perfume"]),
     ("mini-travel", "Mini & Travel", "ميني وسفر", "perfumes", IMG["perfumeMen"]),
+    ("perfumes-women", "Women's Perfumes", "عطور حريمية", "perfumes", IMG["perfume"]),
+    ("hair-mists", "Hair Mists", "معطرات الشعر", "perfumes", IMG["perfume"]),
     ("perfume-sets", "Perfume Sets", "مجموعات عطور", "perfumes", IMG["perfume"]),
     ("accessories-sets", "Accessories Sets", "مجموعات إكسسوارات", "perfumes", IMG["earrings"]),
     ("custom-name-necklaces", "Customized Name Necklaces", "سلاسل بالاسم", "custom", "/images/custom-name-necklace.jpg"),

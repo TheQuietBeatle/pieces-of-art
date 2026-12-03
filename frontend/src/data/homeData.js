@@ -70,7 +70,9 @@ export const newArrivals = [
   },
 ];
 
+// Fallbacks; the live values come from the admin Settings (GET /api/site) via useSiteInfo.
 export const contactLinks = {
-  instagram: "https://www.instagram.com/pieces._of_.art/", 
-  whatsapp: "https://wa.me/+201206860607", 
+  instagram: "https://www.instagram.com/pieces._of_.art/",
+  whatsapp: "https://wa.me/201206860607",
+  whatsappNumber: "01206860607",
 };

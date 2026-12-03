@@ -1,24 +1,29 @@
-"""Checkout (public): place an order, upload a customization photo."""
+"""Shop side: cart pricing, checkout, customer photo upload, active offers."""
 import uuid
-from typing import Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.config import IMAGES_DIR, settings
-from app.models import Counter, Customer, Order, OrderItem, Product
+from app.core.rate_limit import RateLimiter
+from app.models import Counter, Customer, Order, Product, PromoCode
 from app.models.order import StatusChange
+from app.services.notify import notify_new_order
+from app.services.pricing import CartLine, PricedCart, active_offers, price_cart
 
-router = APIRouter(prefix="/api", tags=["orders"])
+router = APIRouter(prefix="/api", tags=["shop"])
 
 UPLOADS_DIR = IMAGES_DIR / "uploads"
 IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/heic": ".heic"}
+upload_limiter = RateLimiter(max_requests=10, window_seconds=60, detail="Too many uploads. Please wait a minute and try again.")
+order_limiter = RateLimiter(max_requests=5, window_seconds=300, detail="Too many orders placed recently. Please wait a few minutes and try again.")
+MAX_PENDING_ORDERS_PER_PHONE = 3
 
 
 def collection(model):
-    # Beanie 2.x vs 1.x
-    getter = getattr(model, "get_pymongo_collection", None) or model.get_motor_collection
+    getter = getattr(model, "get_pymongo_collection", None) or model.get_motor_collection  # Beanie 2.x / 1.x
     return getter()
 
 
@@ -27,72 +32,6 @@ async def next_number(key: str = "order", start: int = 1000) -> int:
         {"key": key}, {"$inc": {"value": 1}}, upsert=True, return_document=True
     )
     return start + doc["value"]
-
-
-class CartLine(BaseModel):
-    product_id: str
-    variant: Optional[str] = None
-    qty: int = Field(1, ge=1, le=50)
-    customization: Dict[str, str] = Field(default_factory=dict)  # photo -> URL from /api/uploads
-
-
-class CheckoutIn(BaseModel):
-    customer: Customer
-    items: List[CartLine] = Field(min_length=1)
-    currency: Literal["EGP", "USD"] = "EGP"
-    payment: str = "cod"
-    promo_code: Optional[str] = None  # stored now; discounts come with the promo/offers feature
-
-
-class OrderCreated(BaseModel):
-    id: str
-    number: int
-    total: float
-    currency: str
-
-
-async def build_items(lines: List[CartLine], currency: str):
-    products = {}
-    for line in lines:
-        try:
-            p = await Product.get(PydanticObjectId(line.product_id))
-        except Exception:
-            p = None
-        if not p or not p.is_active:
-            raise HTTPException(400, f"Product {line.product_id} is no longer available")
-        products[line.product_id] = p
-    # USD only when every item has a USD price; otherwise the whole order is in EGP.
-    if currency == "USD" and any(p.price_usd is None for p in products.values()):
-        currency = "EGP"
-
-    items = []
-    for line in lines:
-        p = products[line.product_id]
-        if not p.in_stock:
-            raise HTTPException(400, f"'{p.name}' is out of stock")
-        price = p.price_usd if currency == "USD" else p.price
-        if price is None:
-            raise HTTPException(400, f"'{p.name}' has no price yet, please contact us to order it")
-        pic = p.pic
-        if p.variants:
-            names = {v.name: v for v in p.variants}
-            if line.variant not in names:
-                raise HTTPException(400, f"Please choose an option for '{p.name}': {', '.join(names)}")
-            v = names[line.variant]
-            if v.stock is not None and v.stock < line.qty:
-                raise HTTPException(400, f"Only {v.stock} left of '{p.name}' ({v.name})")
-            pic = v.pic or pic
-        for c in p.customizations:
-            if c.required and not (line.customization.get(c.key) or "").strip():
-                raise HTTPException(400, f"'{p.name}' needs: {c.label}")
-            val = line.customization.get(c.key, "")
-            if c.type == "text" and c.max_length and len(val) > c.max_length:
-                raise HTTPException(400, f"'{c.label}' can be at most {c.max_length} characters")
-        items.append(OrderItem(
-            product_id=str(p.id), name=p.name, pic=pic, variant=line.variant, qty=line.qty,
-            price=price, customization={k: v.strip() for k, v in line.customization.items() if v.strip()},
-        ))
-    return items, products, currency
 
 
 async def adjust_stock(order: Order, direction: int):
@@ -111,28 +50,92 @@ async def adjust_stock(order: Order, direction: int):
         await p.save()
 
 
-@router.post("/orders", response_model=OrderCreated)
-async def place_order(body: CheckoutIn):
-    items, _, currency = await build_items(body.items, body.currency)
-    subtotal = round(sum(i.price * i.qty for i in items), 2)
+async def adjust_promo(order: Order, direction: int):
+    if order.promo_code and any(d.kind == "promo" for d in order.discounts):
+        await collection(PromoCode).update_one({"code": order.promo_code}, {"$inc": {"used_count": -direction}})
+
+
+class CartIn(BaseModel):
+    items: List[CartLine] = Field(default_factory=list, max_length=50)
+    currency: Literal["EGP", "USD"] = "EGP"
+    promo_code: Optional[str] = Field(default=None, max_length=40)
+
+
+class CheckoutIn(CartIn):
+    customer: Customer
+    items: List[CartLine] = Field(min_length=1, max_length=50)
+    payment: str = Field("cod", min_length=1, max_length=32)
+
+
+class OrderCreated(BaseModel):
+    id: str
+    number: int
+    subtotal: float
+    discount: float
+    shipping: float
+    total: float
+    currency: str
+
+
+@router.post("/cart/price", response_model=PricedCart)
+async def cart_price(body: CartIn):
+    """Preview: totals, offers and promo code result. Never fails; problems come back in `warnings`."""
+    return await price_cart(body.items, body.currency, body.promo_code, strict=False)
+
+
+@router.post("/orders", response_model=OrderCreated, dependencies=[Depends(order_limiter)])
+async def place_order(body: CheckoutIn, background: BackgroundTasks):
+    phone = body.customer.phone.strip()
+    pending_count = await Order.find({"customer.phone": phone, "status": "new"}).count()
+    if pending_count >= MAX_PENDING_ORDERS_PER_PHONE:
+        raise HTTPException(429, "You already have pending orders awaiting confirmation. Please contact us or wait until they are confirmed.")
+    cart = await price_cart(body.items, body.currency, body.promo_code, strict=True)
     order = Order(
         number=await next_number(),
         customer=body.customer,
-        items=items,
-        subtotal=subtotal,
-        total=subtotal,
-        currency=currency,
+        items=cart.items,
+        subtotal=cart.subtotal,
+        discount=cart.discount,
+        discounts=cart.discounts,
+        discount_label=" + ".join(d.label for d in cart.discounts) or None,
+        promo_code=cart.promo.code if cart.promo and cart.promo.valid else None,
+        shipping=cart.shipping,
+        total=cart.total,
+        currency=cart.currency,
         payment=body.payment,
-        promo_code=(body.promo_code or "").strip().upper() or None,
         history=[StatusChange(status="new")],
     )
     await order.insert()
     await adjust_stock(order, -1)
-    # Later: WhatsApp / email notification to the owner.
-    return OrderCreated(id=str(order.id), number=order.number, total=order.total, currency=order.currency)
+    await adjust_promo(order, -1)
+    background.add_task(notify_new_order, order)
+    return OrderCreated(id=str(order.id), number=order.number, subtotal=order.subtotal, discount=order.discount,
+                        shipping=order.shipping, total=order.total, currency=order.currency)
 
 
-@router.post("/uploads")
+class OfferOut(BaseModel):
+    id: str
+    name: str
+    name_ar: Optional[str] = None
+    badge: str
+    kind: str
+    buy_qty: int
+    free_qty: int
+    percent: float
+    scope: str
+    categories: List[str]
+    product_ids: List[str]
+
+
+@router.get("/offers", response_model=List[OfferOut])
+async def public_offers():
+    """Running offers, so product cards can show a badge (match by scope)."""
+    return [OfferOut(id=str(o.id), badge=o.badge or o.name, **o.model_dump(
+        include={"name", "name_ar", "kind", "buy_qty", "free_qty", "percent", "scope", "categories", "product_ids"}))
+        for o in await active_offers()]
+
+
+@router.post("/uploads", dependencies=[Depends(upload_limiter)])
 async def upload_photo(file: UploadFile = File(...)):
     """Customer photo for a customization (e.g. photo keychain). Returns the URL to put in the cart line."""
     ext = IMAGE_TYPES.get(file.content_type or "")

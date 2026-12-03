@@ -9,6 +9,8 @@ const waLink = (phone = "") => {
   return `https://wa.me/${digits}`;
 };
 
+const PAYMENT_LABELS = { cod: "Cash on delivery", instapay: "InstaPay" };
+
 const isUrl = (v) => typeof v === "string" && /^(https?:\/\/|\/)/.test(v);
 
 function customText(v) {
@@ -48,7 +50,7 @@ export default function OrderDetail({ order, onStatus, onClose, saving }) {
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="font-body text-body-sm text-stone-text">Phone: {c.phone}</span>
           {c.phone && (
-            <a href={waLink(c.phone)} target="_blank" rel="noreferrer" className="rounded-full bg-deep-teal text-on-deep-teal px-3 py-1 font-label text-label-sm hover:bg-deep-teal-text">
+            <a href={order.whatsapp_link || waLink(c.phone)} target="_blank" rel="noreferrer" className="rounded-full bg-deep-teal text-on-deep-teal px-3 py-1 font-label text-label-sm hover:bg-deep-teal-text">
               Open WhatsApp
             </a>
           )}
@@ -99,14 +101,24 @@ export default function OrderDetail({ order, onStatus, onClose, saving }) {
         {order.subtotal != null && (
           <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{money(order.subtotal, order.currency)}</span></div>
         )}
-        {order.discount ? (
-          <div className="flex justify-between">
-            <span>Promo / Offer</span>
-            <span className="tabular-nums">{order.discount_label ? `${order.discount_label} ` : ""}(− {money(order.discount, order.currency)})</span>
-          </div>
-        ) : null}
+        {order.discounts?.length
+          ? order.discounts.map((d, i) => (
+              <div key={i} className="flex justify-between gap-3">
+                <span>{d.kind === "promo" ? "Promo" : "Offer"}: {d.label}</span>
+                <span className="tabular-nums shrink-0">− {money(d.amount, order.currency)}</span>
+              </div>
+            ))
+          : order.discount ? (
+              <div className="flex justify-between">
+                <span>Promo / Offer</span>
+                <span className="tabular-nums">{order.discount_label ? `${order.discount_label} ` : ""}(− {money(order.discount, order.currency)})</span>
+              </div>
+            ) : null}
+        {order.shipping != null && (
+          <div className="flex justify-between"><span>Shipping</span><span className="tabular-nums">{order.shipping ? money(order.shipping, order.currency) : "Free"}</span></div>
+        )}
         {order.payment && (
-          <div className="flex justify-between"><span>Payment</span><span>{order.payment}</span></div>
+          <div className="flex justify-between"><span>Payment</span><span>{PAYMENT_LABELS[order.payment] ?? order.payment}</span></div>
         )}
         <div className="flex justify-between items-baseline pt-2 border-t border-stone/25">
           <span className="font-headline text-headline-sm text-ink">Total</span>

@@ -5,6 +5,8 @@ import Breadcrumb from "../components/product/Breadcrumb";
 import { useShopStore } from "../store/useShopStore";
 import { useProductMap } from "../hooks/useProductMap";
 import { cartTotals, money, unitPrice } from "../utils/cartTotals";
+import { useCartPricing } from "../hooks/useCartPricing";
+import PriceSummary, { PromoField, PromoMessage } from "../components/cart/PriceSummary";
 import { placeOrder, uploadPhoto } from "../api/orders";
 
 const field =
@@ -40,6 +42,8 @@ export default function CheckoutPage() {
   const cart = useShopStore((s) => s.cart);
   const currency = useShopStore((s) => s.currency);
   const clearCart = useShopStore((s) => s.clearCart);
+  const promoCode = useShopStore((s) => s.promoCode);
+  const { pricing } = useCartPricing();
   const { byId, loading } = useProductMap();
   const navigate = useNavigate();
 
@@ -51,7 +55,7 @@ export default function CheckoutPage() {
     city: "",
     country: currency === "EGP" ? "Egypt" : "",
     notes: "",
-    promo: "",
+    payment: "cod",
   });
   const [photos, setPhotos] = useState({}); // { [lineKey]: { [fieldKey]: File } } for photos lost on refresh
   const [errors, setErrors] = useState({});
@@ -117,11 +121,11 @@ export default function CheckoutPage() {
         },
         items,
         currency,
-        payment: "cod",
-        promo_code: form.promo.trim() || null,
+        payment: form.payment,
+        promo_code: pricing?.promo && !pricing.promo.valid ? null : promoCode || null,
       });
       placed.current = true;
-      navigate(`/order/${res.number ?? res.id}`, { replace: true, state: { order: res, name: form.name.trim() } });
+      navigate(`/order/${res.number ?? res.id}`, { replace: true, state: { order: res, name: form.name.trim(), payment: form.payment } });
       clearCart();
     } catch (e) {
       setSubmitError(e.message);
@@ -189,10 +193,28 @@ export default function CheckoutPage() {
 
           <section className="flex flex-col gap-3">
             <h2 className="font-headline text-headline-md text-ink">Payment</h2>
-            <div className="rounded-md border border-deep-teal bg-mist-teal/50 p-4 flex flex-col gap-1">
-              <span className="font-label text-label-lg text-ink">Cash on delivery</span>
-              <span className="font-body text-body-sm text-stone-text">We'll confirm your order on WhatsApp before shipping.</span>
-            </div>
+            {[
+              { id: "cod", title: "Cash on delivery", text: "Pay when your order arrives." },
+              { id: "instapay", title: "InstaPay", text: "We'll send you the InstaPay details on WhatsApp after you order." },
+            ].map((m) => {
+              const on = form.payment === m.id;
+              return (
+                <label
+                  key={m.id}
+                  className={`rounded-md border p-4 flex items-start gap-3 cursor-pointer ${on ? "border-deep-teal bg-mist-teal/50" : "border-stone/40 bg-white"}`}
+                >
+                  <input type="radio" name="payment" value={m.id} checked={on} onChange={set} className="mt-1 accent-deep-teal" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-label text-label-lg text-ink">{m.title}</span>
+                    <span className="font-body text-body-sm text-stone-text">{m.text}</span>
+                  </span>
+                </label>
+              );
+            })}
+            <p className="font-body text-body-sm text-stone-text">
+              We confirm every order on WhatsApp before shipping. No returns or exchanges unless there's a problem with the product.{" "}
+              <Link to="/returns" className="text-deep-teal-text underline">Details</Link>
+            </p>
           </section>
         </div>
 
@@ -201,7 +223,7 @@ export default function CheckoutPage() {
           <ul className="flex flex-col gap-3">
             {cart.map((line) => {
               const p = byId[line.id];
-              const price = unitPrice(p, currency);
+              const price = unitPrice(p, currency, line.customization);
               const pic = p?.variantStock?.find((v) => v.name?.toLowerCase() === line.variant?.toLowerCase())?.pic || p?.image;
               const text = Object.entries(line.customization ?? {})
                 .filter(([, v]) => typeof v === "string" && v)
@@ -228,36 +250,23 @@ export default function CheckoutPage() {
             })}
           </ul>
 
-          <label className="flex flex-col gap-1.5 border-t border-stone/25 pt-4">
-            <span className="font-label text-label-md text-ink">Promo code</span>
-            <input
-              name="promo"
-              value={form.promo}
-              onChange={(e) => setForm((f) => ({ ...f, promo: e.target.value.toUpperCase() }))}
-              placeholder="Optional"
-              className={`${field} border-stone/40 rounded-full`}
-            />
-          </label>
-
-          <dl className="flex flex-col gap-2 font-body text-body-md">
-            <div className="flex justify-between">
-              <dt className="text-stone-text">Subtotal</dt>
-              <dd className="text-ink tabular-nums">{money(subtotal, currency)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-stone-text">Shipping</dt>
-              <dd className="text-ink">Confirmed on WhatsApp</dd>
-            </div>
-          </dl>
-          {unpriced.length > 0 && (
-            <p className="rounded-md bg-mist-teal text-deep-teal-text px-3 py-2 font-body text-body-sm">
-              Some items have no price yet{currency === "USD" ? " in USD" : ""}. We'll confirm the final total with you on WhatsApp.
-            </p>
-          )}
-          <div className="flex justify-between items-baseline border-t border-stone/25 pt-4">
-            <span className="font-label text-label-lg text-ink">Total</span>
-            <span className="font-headline text-headline-md text-ink tabular-nums">{money(subtotal, currency)}</span>
+          <div className="border-t border-stone/25 pt-4 flex flex-col gap-4">
+            <PromoField />
+            <PromoMessage pricing={pricing} />
           </div>
+
+          <PriceSummary
+            pricing={pricing}
+            fallback={subtotal}
+            currency={currency}
+            unpricedNote={
+              unpriced.length > 0 && (
+                <p className="rounded-md bg-mist-teal text-deep-teal-text px-3 py-2 font-body text-body-sm">
+                  Some items have no price yet{currency === "USD" ? " in USD" : ""}. We'll confirm the final total with you on WhatsApp.
+                </p>
+              )
+            }
+          />
 
           {submitError && <p role="alert" className="rounded-md bg-error/10 text-error px-3 py-2 font-body text-body-sm">{submitError}</p>}
           {Object.keys(errors).length > 0 && !submitError && (

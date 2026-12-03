@@ -7,11 +7,16 @@ import CartPage from "./pages/CartPage";
 import WishlistPage from "./pages/WishlistPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrderConfirmedPage from "./pages/OrderConfirmedPage";
+import InfoPage from "./pages/InfoPage";
 import AdminLayout from "./components/admin/AdminLayout";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminOrders from "./pages/admin/AdminOrders";
 import AdminProducts from "./pages/admin/AdminProducts";
+import AdminPromos from "./pages/admin/AdminPromos";
+import AdminOffers from "./pages/admin/AdminOffers";
+import AdminSettings from "./pages/admin/AdminSettings";
+import SiteLockGate from "./components/layout/SiteLockGate";
 import ScrollToTop from "./components/layout/ScrollToTop";
 
 export default function App() {
@@ -24,8 +29,17 @@ export default function App() {
           <Route index element={<AdminDashboard />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="products" element={<AdminProducts />} />
+          <Route path="promos" element={<AdminPromos />} />
+          <Route path="offers" element={<AdminOffers />} />
+          <Route path="settings" element={<AdminSettings />} />
         </Route>
-        <Route element={<Layout />}>
+        <Route
+          element={
+            <SiteLockGate>
+              <Layout />
+            </SiteLockGate>
+          }
+        >
           <Route index element={<Home />} />
           <Route path="product/:id" element={<ProductPage />} />
           <Route path="shop/*" element={<ShopPage />} />
@@ -33,6 +47,9 @@ export default function App() {
           <Route path="wishlist" element={<WishlistPage />} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="order/:number" element={<OrderConfirmedPage />} />
+          <Route path="shipping" element={<InfoPage page="shipping" />} />
+          <Route path="returns" element={<InfoPage page="returns" />} />
+          <Route path="contact" element={<InfoPage page="contact" />} />
           <Route path="*" element={<Home />} />
         </Route>
       </Routes>

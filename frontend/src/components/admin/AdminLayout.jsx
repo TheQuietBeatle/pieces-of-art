@@ -1,4 +1,4 @@
-import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   ReceiptText,
@@ -18,10 +18,10 @@ const nav = [
   { to: "/admin/orders", label: "Orders", short: "Orders", icon: ReceiptText, mobile: true },
   { to: "/admin/products", label: "Products", short: "Products", icon: Package, mobile: true },
   { label: "Categories", icon: Shapes },
-  { label: "Promo Codes", icon: Ticket },
-  { label: "Offers", short: "Offers", icon: BadgePercent, mobile: true },
-  { label: "Site Lock", short: "Lock", icon: Lock, mobile: true },
-  { label: "Settings", icon: Settings },
+  { to: "/admin/promos", label: "Promo Codes", icon: Ticket },
+  { to: "/admin/offers", label: "Offers", short: "Offers", icon: BadgePercent, mobile: true },
+  { to: "/admin/settings#lock", label: "Site Lock", short: "Lock", icon: Lock, mobile: true },
+  { to: "/admin/settings", label: "Settings", icon: Settings, end: true },
 ];
 
 const sideLink = (active) =>
@@ -33,6 +33,9 @@ export default function AdminLayout() {
   const token = useAdminAuth((s) => s.token);
   const logout = useAdminAuth((s) => s.logout);
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  // "Site Lock" and "Settings" share a page; the #lock hash decides which one lights up.
+  const isOn = (to, isActive) => isActive && (to.includes("#") ? hash === to.slice(to.indexOf("#")) : !(to === "/admin/settings" && hash === "#lock"));
   if (!token) return <Navigate to="/admin/login" replace />;
 
   const signOut = () => {
@@ -51,7 +54,7 @@ export default function AdminLayout() {
           <nav className="flex flex-col gap-1" aria-label="Admin navigation">
             {nav.map(({ to, label, icon: Icon, end }) =>
               to ? (
-                <NavLink key={label} to={to} end={end} className={({ isActive }) => sideLink(isActive)}>
+                <NavLink key={label} to={to} end={end} className={({ isActive }) => sideLink(isOn(to, isActive))}>
                   <Icon size={19} aria-hidden="true" />
                   <span>{label}</span>
                 </NavLink>
@@ -102,7 +105,7 @@ export default function AdminLayout() {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 ${isActive ? "text-diamond-teal" : "text-on-onyx/80"}`
+                  `flex flex-col items-center gap-0.5 ${isOn(to, isActive) ? "text-diamond-teal" : "text-on-onyx/80"}`
                 }
               >
                 <Icon size={20} aria-hidden="true" />

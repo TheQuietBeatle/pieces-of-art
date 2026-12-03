@@ -61,3 +61,18 @@ export const updateProduct = (id, data) => request(`/products/${id}`, { method: 
 export const deleteProduct = (id) => request(`/products/${id}`, { method: "DELETE" });
 
 export const ORDER_STATUSES = ["new", "confirmed", "shipped", "delivered", "cancelled"];
+
+// Promo codes, offers, store settings
+export const fetchPromos = () => request("/promos");
+export const createPromo = (data) => request("/promos", { method: "POST", body: data });
+export const updatePromo = (id, data) => request(`/promos/${id}`, { method: "PATCH", body: data });
+export const deletePromo = (id) => request(`/promos/${id}`, { method: "DELETE" });
+
+export const fetchOffers = () => request("/offers");
+export const createOffer = (data) => request("/offers", { method: "POST", body: data });
+export const updateOffer = (id, data) => request(`/offers/${id}`, { method: "PATCH", body: data });
+export const deleteOffer = (id) => request(`/offers/${id}`, { method: "DELETE" });
+
+export const fetchSettings = () => request("/settings");
+export const updateSettings = (data) => request("/settings", { method: "PATCH", body: data });
+export const testNotify = () => request("/notify/test", { method: "POST" });

@@ -4,6 +4,7 @@ import { Heart, Check } from "lucide-react";
 import { useProduct } from "../hooks/useProduct";
 import { useShopStore } from "../store/useShopStore";
 import { formatPrice, formatCompareAt } from "../utils/formatPrice";
+import { extrasFor } from "../utils/cartTotals";
 import { categoryNames, shippingText } from "../data/productData";
 import Breadcrumb from "../components/product/Breadcrumb";
 import ProductGallery from "../components/product/ProductGallery";
@@ -73,7 +74,13 @@ function ProductView({ product }) {
   const useUSD = currency === "USD" && product.priceUSD != null;
   const now = useUSD ? product.priceUSD : product.priceEGP;
   const was = useUSD ? product.compareAtUSD : product.compareAtEGP;
-  const saving = compareAt && was > now ? `Save ${useUSD ? "USD" : "EGP"} ${(was - now).toLocaleString("en-US")}` : null;
+  const saleEnd = product.saleEndsAt
+    ? new Date(product.saleEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+    : null;
+  const saving =
+    compareAt && was > now
+      ? `Save ${useUSD ? "USD" : "EGP"} ${(was - now).toLocaleString("en-US")}${saleEnd ? ` · until ${saleEnd}` : ""}`
+      : null;
 
   const subtitle = [product.subtitle, product.material && !product.subtitle?.includes(product.material) ? product.material : null]
     .filter(Boolean)
@@ -83,6 +90,10 @@ function ProductView({ product }) {
     const v = custom[f.key];
     return f.required && (f.type === "image" ? !v : !String(v ?? "").trim());
   });
+
+  // add-ons the customer picked (e.g. text on the back) are added to the button price
+  const extra = extrasFor(product, custom, useUSD ? "USD" : "EGP");
+  const addPrice = extra && now != null ? `${useUSD ? "USD" : "EGP"} ${(now + extra).toLocaleString("en-US")}` : price;
 
   const handleAdd = () => {
     if (missingRequired) return setShowErrors(true);
@@ -98,7 +109,7 @@ function ProductView({ product }) {
       ? "Out of stock"
       : added
         ? "Added to cart"
-        : `Add to cart · ${price}`;
+        : `Add to cart · ${addPrice}`;
 
   const addBtn =
     "items-center justify-center gap-2 rounded-full bg-onyx text-on-onyx px-6 lg:px-7 py-3 font-label text-label-lg tabular-nums transition-colors duration-150 ease-state-change hover:bg-ink disabled:bg-stone disabled:cursor-not-allowed";

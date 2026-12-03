@@ -25,6 +25,7 @@ export function toCardProduct(p) {
     featured: p.featured,
     gender: p.gender, // optional; the shop page falls back to the men/women perfume categories
     createdAt: p.created_at,
+    saleEndsAt: p.sale_ends_at, // the crossed-out price disappears after this
     tags: p.tags || [], // used by "You may also like"
     soldCount: p.sold_count, // for "Best Selling" sort (backend: count of units in orders)
   };

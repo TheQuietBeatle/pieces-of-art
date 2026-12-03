@@ -1,9 +1,10 @@
-import { contactLinks } from "../../data/homeData";
+import { useSiteInfo } from "../../hooks/useSiteInfo";
 
 const pill =
   "rounded-full px-3.5 py-1.5 lg:px-6 lg:py-2.5 font-label text-label-md lg:text-label-lg transition-colors";
 
 export default function ContactStrip() {
+  const contactLinks = useSiteInfo();
   return (
     <section className="max-w-7xl w-full mx-auto px-4 lg:px-8">
       <div className="rounded-md border border-stone/35 bg-pearl px-4 py-4 lg:px-8 lg:py-6 flex items-center justify-between gap-4">

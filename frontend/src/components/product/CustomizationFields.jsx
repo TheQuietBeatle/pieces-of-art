@@ -1,5 +1,19 @@
 import { useEffect, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
+import { useShopStore } from "../../store/useShopStore";
+
+// "(+ EGP 50)" next to a paid add-on, in the visitor's currency
+function Extra({ field }) {
+  const currency = useShopStore((s) => s.currency);
+  const usd = currency === "USD" && field.extra_price_usd != null;
+  const amount = usd ? field.extra_price_usd : field.extra_price;
+  if (!amount) return null;
+  return (
+    <span className="font-body text-body-sm text-deep-teal-text">
+      {" "}(+ {usd ? "USD" : "EGP"} {Number(amount).toLocaleString("en-US")})
+    </span>
+  );
+}
 
 // Renders one input per customization: a text box (e.g. name on necklace)
 // or a photo upload (e.g. photo keychain). `values` is { [key]: string | File }.
@@ -25,7 +39,8 @@ function TextField({ field, value, onChange, showErrors }) {
     <label className="flex flex-col gap-2">
       <span className="font-label text-label-md text-ink">
         {field.label}
-        {field.required && <span className="text-error"> *</span>}
+        {field.required ? <span className="text-error"> *</span> : <span className="font-body text-body-sm text-stone-text"> (optional)</span>}
+        <Extra field={field} />
       </span>
       <input
         type="text"
@@ -67,7 +82,8 @@ function ImageField({ field, value, onChange, showErrors }) {
     <div className="flex flex-col gap-2">
       <span className="font-label text-label-md text-ink">
         {field.label}
-        {field.required && <span className="text-error"> *</span>}
+        {field.required ? <span className="text-error"> *</span> : <span className="font-body text-body-sm text-stone-text"> (optional)</span>}
+        <Extra field={field} />
       </span>
       {preview ? (
         <div className="relative w-28 aspect-square rounded-md overflow-hidden border border-stone/40">

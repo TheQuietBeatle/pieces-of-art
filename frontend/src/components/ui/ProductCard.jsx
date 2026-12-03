@@ -4,6 +4,7 @@ import { Heart, ShoppingBag, Check } from "lucide-react";
 import { useShopStore } from "../../store/useShopStore";
 import { formatPrice, formatCompareAt } from "../../utils/formatPrice";
 import { genderOf } from "../../utils/catalog";
+import { useOffers, offerFor, offerBadge } from "../../hooks/useOffers";
 
 const swatchClass = {
   silver: "bg-silver-swatch",
@@ -20,6 +21,9 @@ export default function ProductCard({ product, layout = "scroller", catalog = fa
   const toggleWishlist = useShopStore((s) => s.toggleWishlist);
   const addToCart = useShopStore((s) => s.addToCart);
   const [added, setAdded] = useState(false);
+  const offers = useOffers();
+  const offer = offerFor(product, offers);
+  const badge = product.badge || (offer && offerBadge(offer));
 
   const compareAt = formatCompareAt(product, currency);
   const to = `/product/${product.id}`;
@@ -60,9 +64,9 @@ export default function ProductCard({ product, layout = "scroller", catalog = fa
             Sold out
           </span>
         ) : (
-          product.badge && (
+          badge && (
             <span className="absolute top-2 left-2 lg:top-3 lg:left-3 rounded-full bg-mist-teal text-deep-teal-text px-2 lg:px-2.5 py-0.5 font-label text-label-sm">
-              {product.badge}
+              {badge}
             </span>
           )
         )}

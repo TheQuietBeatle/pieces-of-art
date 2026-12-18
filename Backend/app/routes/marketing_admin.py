@@ -1,4 +1,6 @@
 """Admin: promo codes, offers, shop settings (site lock, shipping, alerts)."""
+import secrets
+import re
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
@@ -98,6 +100,61 @@ async def create_promo(body: PromoIn):
     p = PromoCode(**data)
     await p.insert()
     return promo_out(p)
+
+
+# Letters and digits that can't be mixed up when read aloud or typed (no 0/O, 1/I/L).
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+class PromoGenerate(BaseModel):
+    """Make `count` random codes that share one set of discount settings."""
+
+    count: int = Field(1, ge=1, le=500)
+    prefix: str = Field("", max_length=12)  # e.g. "EID" -> EID-7KQ4MX
+    length: int = Field(6, ge=4, le=12)  # random part only
+    kind: Literal["percent", "fixed"] = "percent"
+    value: float = Field(gt=0)
+    value_usd: Optional[float] = None
+    min_subtotal: float = 0
+    min_subtotal_usd: float = 0
+    max_uses: Optional[int] = None
+    scope: Scope = "all"
+    categories: List[str] = []
+    product_ids: List[str] = []
+    starts_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = None
+    active: bool = True
+    note: Optional[str] = None
+
+
+def _random_code(prefix: str, length: int) -> str:
+    body = "".join(secrets.choice(CODE_ALPHABET) for _ in range(length))
+    return f"{prefix}-{body}" if prefix else body
+
+
+@router.post("/promos/generate", response_model=List[PromoOut], status_code=201)
+async def generate_promos(body: PromoGenerate):
+    data = body.model_dump()
+    count, length = data.pop("count"), data.pop("length")
+    prefix = re.sub(r"[^A-Z0-9]", "", data.pop("prefix").upper())
+    _check_promo("X", data["kind"], data["value"])
+
+    codes: set = set()
+    for _ in range(20):  # a few rounds is plenty; collisions are very rare
+        while len(codes) < count:
+            codes.add(_random_code(prefix, length))
+        taken = await PromoCode.find({"code": {"$in": list(codes)}}).to_list()
+        codes -= {p.code for p in taken}
+        if len(codes) == count:
+            break
+    if len(codes) < count:
+        raise HTTPException(409, "Couldn't find enough free codes. Try a longer code length.")
+
+    docs = [PromoCode(code=c, **data) for c in sorted(codes)]
+    res = await PromoCode.insert_many(docs)
+    for d, new_id in zip(docs, res.inserted_ids):
+        d.id = new_id
+    return [promo_out(p) for p in docs]
 
 
 @router.patch("/promos/{promo_id}", response_model=PromoOut)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchPromos, createPromo, updatePromo, deletePromo } from "../../api/admin";
+import { fetchPromos, createPromo, generatePromos, updatePromo, deletePromo } from "../../api/admin";
 import { useCategories } from "../../hooks/useCategories";
 import AdminListPage from "../../components/admin/AdminListPage";
 import EditorShell from "../../components/admin/EditorShell";
@@ -7,7 +7,21 @@ import ScopePicker from "../../components/admin/ScopePicker";
 import { fieldLabel, input, money, shortDate } from "../../components/admin/adminUi";
 import { num, str, toLocalInput, fromLocalInput, scopeText } from "../../components/admin/formUtils";
 
+// Letters and digits that can't be mixed up (no 0/O, 1/I/L). Same set as the backend.
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function randomCode(prefix = "", length = 6) {
+  const bytes = crypto.getRandomValues(new Uint32Array(length));
+  const body = Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+  const p = prefix.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return p ? `${p}-${body}` : body;
+}
+
+// New codes: one code goes to POST /promos, more than one to POST /promos/generate.
+const createOneOrMany = ({ count, prefix, ...body }) =>
+  count > 1 ? generatePromos({ ...body, count, prefix }) : createPromo(body);
+
 const EMPTY = {
+  count: "1", prefix: "",
   code: "", kind: "percent", value: "", value_usd: "", min_subtotal: "", min_subtotal_usd: "", max_uses: "",
   scope: "all", categories: [], product_ids: [], starts_at: "", expires_at: "", active: true, note: "",
 };
@@ -26,15 +40,19 @@ function PromoEditor({ item, onSave, ...rest }) {
   useEffect(() => setF(toForm(item)), [item]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
+  const count = isNew ? Math.max(1, Math.min(500, parseInt(f.count, 10) || 1)) : 1;
+  const bulk = count > 1;
+
   const submit = () =>
     onSave({
+      ...(bulk ? { count, prefix: f.prefix.trim() } : {}),
       code: f.code.trim().toUpperCase(),
       kind: f.kind,
       value: num(f.value),
       value_usd: num(f.value_usd),
       min_subtotal: num(f.min_subtotal) ?? 0,
       min_subtotal_usd: num(f.min_subtotal_usd) ?? 0,
-      max_uses: num(f.max_uses),
+      max_uses: num(f.max_uses) ?? (bulk ? 1 : null), // bulk codes are one-use unless you say otherwise
       scope: f.scope,
       categories: f.categories,
       product_ids: f.product_ids,
@@ -47,18 +65,41 @@ function PromoEditor({ item, onSave, ...rest }) {
   const percent = f.kind === "percent";
   return (
     <EditorShell
-      title={isNew ? "New promo code" : `Edit · ${item.code}`}
+      title={isNew ? (bulk ? `New ${count} promo codes` : "New promo code") : `Edit · ${item.code}`}
       isNew={isNew}
       deleteName={`code ${item?.code}`}
       onSubmit={submit}
-      canSave={!!f.code.trim() && f.value !== ""}
+      canSave={(bulk || !!f.code.trim()) && f.value !== ""}
       {...rest}
     >
-      <div className="grid grid-cols-2 gap-3">
+      {isNew && (
         <label className="flex flex-col gap-1">
-          <span className={fieldLabel}>Code</span>
-          <input value={f.code} onChange={(e) => setF((s) => ({ ...s, code: e.target.value.toUpperCase() }))} placeholder="WELCOME10" className={`${input} uppercase`} />
+          <span className={fieldLabel}>How many codes</span>
+          <input type="number" min="1" max="500" value={f.count} onChange={set("count")} className={`${input} tabular-nums`} />
+          {bulk && (
+            <span className="font-body text-body-sm text-stone-text">
+              {count} random codes with the settings below. Each can be used once unless you set Max uses.
+            </span>
+          )}
         </label>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        {bulk ? (
+          <label className="flex flex-col gap-1">
+            <span className={fieldLabel}>Start every code with (optional)</span>
+            <input value={f.prefix} onChange={(e) => setF((s) => ({ ...s, prefix: e.target.value.toUpperCase() }))} placeholder="EID" maxLength={12} className={`${input} uppercase`} />
+          </label>
+        ) : (
+          <label className="flex flex-col gap-1">
+            <span className={fieldLabel}>Code</span>
+            <div className="flex gap-2">
+              <input value={f.code} onChange={(e) => setF((s) => ({ ...s, code: e.target.value.toUpperCase() }))} placeholder="WELCOME10" className={`${input} uppercase min-w-0 flex-1`} />
+              <button type="button" onClick={() => setF((s) => ({ ...s, code: randomCode() }))} className="shrink-0 rounded-full border border-deep-teal text-deep-teal-text px-3 font-label text-label-sm hover:bg-mist-teal">
+                Generate
+              </button>
+            </div>
+          </label>
+        )}
         <label className="flex flex-col gap-1">
           <span className={fieldLabel}>Type</span>
           <select value={f.kind} onChange={set("kind")} className={input}>
@@ -126,7 +167,7 @@ export default function AdminPromos() {
       addLabel="+ New code"
       emptyText="No promo codes yet."
       load={fetchPromos}
-      create={createPromo}
+      create={createOneOrMany}
       update={updatePromo}
       remove={deletePromo}
       Editor={PromoEditor}

@@ -84,6 +84,8 @@ export const addOrderNote = (id, text) => request(`/orders/${id}/notes`, { metho
 // Promo codes, offers, store settings
 export const fetchPromos = () => request("/promos");
 export const createPromo = (data) => request("/promos", { method: "POST", body: data });
+// Makes `count` random codes with the same settings; returns the list of new codes.
+export const generatePromos = (data) => request("/promos/generate", { method: "POST", body: data });
 export const updatePromo = (id, data) => request(`/promos/${id}`, { method: "PATCH", body: data });
 export const deletePromo = (id) => request(`/promos/${id}`, { method: "DELETE" });
 

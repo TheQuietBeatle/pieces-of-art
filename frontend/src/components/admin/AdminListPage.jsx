@@ -13,6 +13,8 @@ export default function AdminListPage({ title, subtitle, addLabel, emptyText, lo
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
+  const [batch, setBatch] = useState(null); // codes made in one go, shown for copying
+  const [copied, setCopied] = useState(false);
 
   const list = data ?? [];
   const editId = params.get("edit");
@@ -23,6 +25,7 @@ export default function AdminListPage({ title, subtitle, addLabel, emptyText, lo
   const open = (id) => {
     setSaveError("");
     setNotice("");
+    setBatch(null);
     setParams(id === "new" ? { new: "1" } : id ? { edit: id } : {}, { replace: true });
   };
 
@@ -32,6 +35,15 @@ export default function AdminListPage({ title, subtitle, addLabel, emptyText, lo
     try {
       if (isNew) {
         const created = await create(body);
+        if (Array.isArray(created)) {
+          // Bulk create: close the editor and list the new codes.
+          setData((d) => [...created, ...(d ?? [])]);
+          open(null);
+          setBatch(created);
+          setCopied(false);
+          setNotice(`Created ${created.length} codes.`);
+          return;
+        }
         setData((d) => [created, ...(d ?? [])]);
         open(created.id);
       } else {
@@ -67,6 +79,21 @@ export default function AdminListPage({ title, subtitle, addLabel, emptyText, lo
       </PageHeader>
       {error && <Notice tone="error">{error.message}</Notice>}
       {notice && <Notice>{notice}</Notice>}
+      {batch?.length > 0 && (
+        <div className={`${panel} p-4 mb-6 flex flex-col gap-3`}>
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-label text-label-md text-ink">New codes ({batch.length})</span>
+            <button
+              type="button"
+              className={primaryBtn}
+              onClick={() => navigator.clipboard?.writeText(batch.map((x) => x.code).join("\n")).then(() => setCopied(true))}
+            >
+              {copied ? "Copied" : "Copy all"}
+            </button>
+          </div>
+          <textarea readOnly rows={Math.min(8, batch.length)} value={batch.map((x) => x.code).join("\n")} className="w-full rounded bg-white border border-stone/40 px-3 py-2 font-label text-label-md text-ink tabular-nums" />
+        </div>
+      )}
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:items-start">
         <div className={`lg:col-span-7 ${showEditor ? "hidden lg:block" : ""}`}>

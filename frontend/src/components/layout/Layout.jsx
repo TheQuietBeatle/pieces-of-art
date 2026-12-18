@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import UtilityStrip from "./UtilityStrip";
 import Header from "./Header";
 import MobileDrawer from "./MobileDrawer";
@@ -10,14 +10,21 @@ import SearchBar from "./SearchBar";
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  // Search stays open only on the page it was opened on, so any navigation closes it.
+  const { pathname } = useLocation();
+  const [searchPath, setSearchPath] = useState(null);
+  const searchOpen = searchPath === pathname;
+  const closeSearch = useCallback(() => setSearchPath(null), []);
 
   return (
     <div className="min-h-screen w-full bg-pearl flex flex-col">
       <UtilityStrip />
       <div className="sticky top-0 z-30">
-        <Header onMenuOpen={() => setMenuOpen(true)} onSearchOpen={() => setSearchOpen((o) => !o)} />
+        <Header
+          onMenuOpen={() => setMenuOpen(true)}
+          onSearchOpen={() => setSearchPath(searchOpen ? null : pathname)}
+          searchOpen={searchOpen}
+        />
         <SearchBar open={searchOpen} onClose={closeSearch} />
       </div>
       <MobileDrawer open={menuOpen} onClose={closeMenu} />

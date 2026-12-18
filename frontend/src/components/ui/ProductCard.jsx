@@ -15,7 +15,8 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // layout="scroller": fixed width on mobile for horizontal rows (home page).
 // layout="grid": fills its grid cell (products page). `catalog` adds the material line + Add button.
-export default function ProductCard({ product, layout = "scroller", catalog = false }) {
+// `showArabic` adds the Arabic name under the English one (search results matched in Arabic).
+export default function ProductCard({ product, layout = "scroller", catalog = false, showArabic = false }) {
   const currency = useShopStore((s) => s.currency);
   const isSaved = useShopStore((s) => s.wishlist.includes(product.id));
   const toggleWishlist = useShopStore((s) => s.toggleWishlist);
@@ -93,6 +94,11 @@ export default function ProductCard({ product, layout = "scroller", catalog = fa
             {product.name}
           </Link>
         </h3>
+        {showArabic && product.nameAr && (
+          <p dir="rtl" lang="ar" className="font-body text-body-sm text-stone-text">
+            {product.nameAr}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-2 mt-auto pt-1 lg:pt-2">
           <span className="flex items-baseline gap-1.5 flex-wrap">
             <span

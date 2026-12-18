@@ -18,7 +18,7 @@ function Badge({ count }) {
 const navLink =
   "font-label text-label-lg text-on-onyx hover:text-diamond-teal transition-colors duration-150";
 
-export default function Header({ onMenuOpen, onSearchOpen }) {
+export default function Header({ onMenuOpen, onSearchOpen, searchOpen = false }) {
   const wishlistCount = useShopStore((s) => s.wishlist.length);
   const cartCount = useShopStore((s) => s.cart.reduce((sum, i) => sum + i.qty, 0));
 
@@ -49,7 +49,13 @@ export default function Header({ onMenuOpen, onSearchOpen }) {
 
         {/* right: icons */}
         <div className="flex items-center justify-end gap-3 lg:gap-4">
-          <button type="button" onClick={onSearchOpen} aria-label="Search" className={iconBtn}>
+          <button
+            type="button"
+            onClick={onSearchOpen}
+            aria-label={searchOpen ? "Close search" : "Search"}
+            aria-expanded={searchOpen}
+            className={`${iconBtn} ${searchOpen ? "text-diamond-teal!" : ""}`}
+          >
             <Search size={21} />
           </button>
           <Link to="/wishlist" aria-label="Wishlist" className={iconBtn}>

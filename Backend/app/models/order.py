@@ -11,6 +11,8 @@ OrderStatus = Literal["new", "confirmed", "preparing", "picked_up", "out_for_del
 CLOSED_STATUSES = {"cancelled", "rejected"}  # stock and promo uses are given back in these
 PaymentStatus = Literal["pending", "paid", "not_received"]
 REJECTED_KEEP = timedelta(days=2)  # how long a rejected order stays before it is erased
+# Each piece is checked on its own before the order is confirmed.
+ItemState = Literal["pending", "confirmed", "unavailable"]
 RejectReason = Literal["Out of stock", "Payment not received", "Invalid address", "Customer request", "Other"]
 
 
@@ -38,6 +40,8 @@ class OrderItem(BaseModel):
     extras: float = 0  # part of price that comes from paid customizations (e.g. back photo)
     discount: float = 0  # this line's share of offer discounts
     customization: Dict[str, str] = Field(default_factory=dict)  # e.g. {"name_on_necklace": "Mariam"}
+    # Set by the admin per piece. "unavailable" pieces are left out of the totals and their stock is given back.
+    state: ItemState = "pending"
 
 
 class Discount(BaseModel):
@@ -91,6 +95,9 @@ class Order(Document):
     history: List[StatusChange] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
+    # Bumped by every admin change. A change only goes through if nobody else changed the order
+    # since it was loaded (stops a double click or two open tabs from returning stock twice).
+    version: int = 0
 
     class Settings:
         name = "orders"

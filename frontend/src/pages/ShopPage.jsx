@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { SlidersHorizontal } from "lucide-react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useProducts } from "../hooks/useProducts";
 import { useCategories } from "../hooks/useCategories";
 import { sampleProducts } from "../data/productData";
@@ -12,6 +12,7 @@ import {
   filterAndSort,
   genderOf,
 } from "../utils/catalog";
+import { matchesSearch } from "../utils/search";
 import Breadcrumb from "../components/product/Breadcrumb";
 import ProductCard from "../components/ui/ProductCard";
 import Chip from "../components/shop/Chip";
@@ -31,6 +32,9 @@ export default function ShopPage() {
 
 function Shop({ cat }) {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const q = (params.get("q") ?? "").trim();
+  const clearSearch = () => setParams({}, { replace: true });
   const categories = useCategories();
   const { products, loading } = useProducts({ limit: 200 }, sampleProducts);
 
@@ -54,8 +58,12 @@ function Shop({ cat }) {
   const materials = useMemo(() => [...new Set(products.map((p) => p.material).filter(Boolean))].sort(), [products]);
 
   const results = useMemo(
-    () => filterAndSort(products, { cat, filters, sort, groupOf }),
-    [products, cat, filters, sort, groupOf]
+    () =>
+      filterAndSort(
+        q ? products.filter((p) => matchesSearch(q, p.name, p.nameAr, p.sku)) : products,
+        { cat, filters, sort, groupOf }
+      ),
+    [products, cat, filters, sort, groupOf, q]
   );
   const visible = results.slice(0, shown);
   const activeCount = countActive(filters);
@@ -66,7 +74,9 @@ function Shop({ cat }) {
   };
 
   const chips = TOP_CHIPS.includes(cat) || cat === "new" ? TOP_CHIPS : [...TOP_CHIPS, cat];
-  const goTo = (slug) => navigate(slug === "all" ? "/shop" : `/shop/${slug}`);
+  // keeps the search term while switching category
+  const goTo = (slug) =>
+    navigate((slug === "all" ? "/shop" : `/shop/${slug}`) + (q ? `?q=${encodeURIComponent(q)}` : ""));
 
   const group = groupOf[cat];
   const crumbs = [
@@ -98,7 +108,9 @@ function Shop({ cat }) {
         <Breadcrumb items={crumbs} />
         <div className="flex items-baseline lg:items-center justify-between gap-4">
           <div className="flex items-baseline gap-4">
-            <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-ink">{catName(cat)}</h1>
+            <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-ink">
+              {q ? <>Results for “<bdi>{q}</bdi>”</> : catName(cat)}
+            </h1>
             <span className="hidden lg:inline font-body text-body-md text-stone-text tabular-nums">{countText}</span>
           </div>
           <span className="lg:hidden font-body text-body-sm text-stone-text tabular-nums">{countText}</span>
@@ -108,6 +120,21 @@ function Shop({ cat }) {
           </div>
         </div>
       </div>
+
+      {q && (
+        <div className="flex items-center gap-2 -mt-2 lg:-mt-4">
+          <span className="font-body text-body-md text-stone-text">
+            Searching {cat === "all" ? "all products" : catName(cat)}
+          </span>
+          <button
+            type="button"
+            onClick={clearSearch}
+            className="inline-flex items-center gap-1 rounded-full border border-stone/40 bg-pearl px-3 py-1 font-label text-label-sm text-ink hover:border-diamond-teal"
+          >
+            <X size={13} /> Clear search
+          </button>
+        </div>
+      )}
 
       {/* mobile: category chips + filter/sort bar */}
       <div className="lg:hidden -mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -176,14 +203,14 @@ function Shop({ cat }) {
           ) : (
             <div className="rounded-md border border-stone/25 bg-sand/40 px-6 py-12 text-center flex flex-col items-center gap-3">
               <p className="font-headline text-headline-sm text-ink">
-                {loading ? "Loading products…" : "Nothing matches these filters yet."}
+                {loading ? "Loading products…" : q ? `No products match “${q}”.` : "Nothing matches these filters yet."}
               </p>
               {!loading && (
                 <button
                   type="button"
                   onClick={() => {
                     applyFilters(DEFAULT_FILTERS);
-                    goTo("all");
+                    navigate("/shop");
                   }}
                   className="font-label text-label-lg text-deep-teal-text underline underline-offset-4"
                 >

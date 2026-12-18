@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, CircleX, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CircleX, MessageCircle, Undo2, X } from "lucide-react";
 import {
   addOrderNote,
+  setOrderItemState,
   fetchOrder,
   ORDER_FLOW,
   REJECT_REASONS,
@@ -144,7 +145,14 @@ export default function AdminOrderDetail() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
         <div className="lg:col-span-8 flex flex-col gap-5 lg:gap-6">
-          <ItemsCard order={order} />
+          {order.status === "confirmed" && <WhatsAppConfirmNotice order={order} />}
+          <ItemsCard
+            order={order}
+            busy={busy}
+            onItem={(i, state) =>
+              act(() => setOrderItemState(order.id, i, state, !!order.customer?.email), null)
+            }
+          />
           {!closed && <TotalsCard order={order} />}
           <Timeline order={order} />
         </div>
@@ -196,15 +204,42 @@ function PurgeNote({ order, rejectedAt }) {
 
 // ---------- cards ----------
 
-function ItemsCard({ order }) {
+function WhatsAppConfirmNotice({ order }) {
+  return (
+    <div className="rounded-md border border-diamond-teal/50 bg-mist-teal px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 justify-between" role="status">
+      <p className="font-body text-body-md text-ink">
+        Order confirmed{order.customer?.email ? " and emailed to the customer" : ""}. Send the confirmation on WhatsApp too. The message is written for you, just press send.
+      </p>
+      <a href={order.whatsapp_link} target="_blank" rel="noreferrer" className={`${btnPrimary} shrink-0`}>
+        <MessageCircle size={16} /> Send on WhatsApp
+      </a>
+    </div>
+  );
+}
+
+const ITEM_STATE = {
+  confirmed: { text: "Confirmed", cls: "bg-mist-teal text-deep-teal-text" },
+  unavailable: { text: "Not available", cls: "bg-error/10 text-error" },
+};
+
+function ItemsCard({ order, busy, onItem }) {
   const items = order.items ?? [];
   const count = items.reduce((n, i) => n + (i.qty ?? 1), 0);
+  const checking = order.status === "new";
+  const left = items.filter((i) => (i.state ?? "pending") === "pending").length;
   return (
     <section className={card}>
       <div className="flex items-center justify-between pb-2 border-b border-stone/25">
         <h2 className="font-headline text-headline-sm lg:text-headline-md text-ink">Items ({count})</h2>
         <span className="font-label text-label-sm text-stone-text">{order.currency} pricing</span>
       </div>
+      {checking && (
+        <p className="font-body text-body-sm text-stone-text">
+          {left
+            ? `Confirm each piece, or mark it not available. ${left} left to check. The order is confirmed once every piece is checked.`
+            : "Every piece is checked."}
+        </p>
+      )}
       <div className="flex flex-col divide-y divide-stone/20">
         {items.map((it, i) => {
           const full = (it.price ?? 0) * (it.qty ?? 1);
@@ -213,12 +248,15 @@ function ItemsCard({ order }) {
           const custom = Object.entries(it.customization ?? {});
           const texts = custom.filter(([, v]) => v && !isUrl(v) && typeof v !== "object").map(([k, v]) => `${k.replaceAll("_", " ")}: ${v}`);
           const photos = custom.map(([, v]) => (isUrl(v) ? v : v?.url)).filter(Boolean);
+          const state = it.state ?? "pending";
+          const gone = state === "unavailable";
           return (
-            <div key={i} className="py-3 flex gap-3">
+            <div key={i} className={`py-3 flex flex-wrap gap-3 ${gone ? "opacity-60" : ""}`}>
               {it.pic ? <img src={it.pic} alt="" className="size-14 lg:size-16 rounded object-cover bg-pearl border border-stone/20 shrink-0" /> : <div className="size-14 lg:size-16 rounded bg-pearl shrink-0" />}
               <div className="flex-1 min-w-0 flex flex-col gap-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-headline text-headline-sm text-ink">{it.name}</span>
+                  <span className={`font-headline text-headline-sm text-ink ${gone ? "line-through" : ""}`}>{it.name}</span>
+                  {ITEM_STATE[state] && <span className={`rounded-full px-2 py-0.5 font-label text-label-sm ${ITEM_STATE[state].cls}`}>{ITEM_STATE[state].text}</span>}
                   {free && <span className="rounded-full bg-mist-teal text-deep-teal-text px-2 py-0.5 font-label text-label-sm">Free</span>}
                 </div>
                 <span className="flex items-center gap-1.5 font-body text-body-sm text-stone-text">
@@ -237,13 +275,25 @@ function ItemsCard({ order }) {
                 )}
               </div>
               <div className="flex flex-col items-end shrink-0 text-right">
-                <span className="font-label text-label-lg text-ink tabular-nums">{it.price != null ? money(line, order.currency) : "On request"}</span>
+                <span className={`font-label text-label-lg text-ink tabular-nums ${gone ? "line-through" : ""}`}>{it.price != null ? money(line, order.currency) : "On request"}</span>
                 {free ? (
                   <span className="font-body text-body-sm text-stone-text line-through tabular-nums">{money(full, order.currency)}</span>
                 ) : (
                   it.price != null && <span className="font-body text-body-sm text-stone-text tabular-nums">{money(it.price, order.currency)} each</span>
                 )}
               </div>
+              {checking && (
+                <div className="basis-full flex justify-end gap-2">
+                  {state === "pending" ? (
+                    <>
+                      <button type="button" disabled={busy} onClick={() => onItem(i, "unavailable")} className={btnDanger}>Not available</button>
+                      <button type="button" disabled={busy} onClick={() => onItem(i, "confirmed")} className={btnPrimary}><Check size={16} /> Confirm piece</button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={busy} onClick={() => onItem(i, "pending")} className={btnSecondary}><Undo2 size={16} className="mr-1" /> Undo</button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

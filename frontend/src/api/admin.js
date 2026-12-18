@@ -59,6 +59,8 @@ export const updateOrderStatus = (id, status) => request(`/orders/${id}`, { meth
 export const fetchAdminProducts = () => request("/products");
 export const createProduct = (data) => request("/products", { method: "POST", body: data });
 export const updateProduct = (id, data) => request(`/products/${id}`, { method: "PATCH", body: data });
+// Adds pieces with an atomic $inc on the server: { add } or { variants: { gold: 3 } }
+export const restockProduct = (id, data) => request(`/products/${id}/restock`, { method: "POST", body: data });
 export const deleteProduct = (id) => request(`/products/${id}`, { method: "DELETE" });
 
 // Upload 1-10 photos (JPG, PNG, WEBP). Resolves to [{ url, name }] in the same order.
@@ -79,6 +81,10 @@ export const updateOrder = (id, body) => request(`/orders/${id}`, { method: "PAT
 export const rejectOrder = (id, body) => request(`/orders/${id}/reject`, { method: "POST", body });
 export const reopenOrder = (id) => request(`/orders/${id}/reopen`, { method: "POST", body: {} });
 export const setOrderPayment = (id, status) => request(`/orders/${id}/payment`, { method: "POST", body: { status } });
+// Confirm one piece of a pending order, or mark it unavailable ("pending" undoes it).
+// When every piece is checked the server confirms the whole order.
+export const setOrderItemState = (id, index, state, notify = true) =>
+  request(`/orders/${id}/items/${index}`, { method: "POST", body: { state, notify } });
 export const addOrderNote = (id, text) => request(`/orders/${id}/notes`, { method: "POST", body: { text } });
 
 // Promo codes, offers, store settings

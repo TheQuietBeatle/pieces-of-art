@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.core.security import hash_password, require_admin
 from app.models import Offer, PromoCode, SiteSettings
 from app.routes.site import forget_lock_cache
+from app.services.inventory import collection
 from app.services.notify import notify_owner
 from app.services.pricing import get_settings
 
@@ -169,8 +170,10 @@ async def update_promo(promo_id: str, body: PromoPatch):
     _apply(p, {k: v for k, v in changes.items() if v is not None or k in
                {"value_usd", "max_uses", "starts_at", "expires_at", "note"}})
     _check_promo(p.code, p.kind, p.value)
-    await p.save()
-    return promo_out(p)
+    # everything except used_count: a checkout may have just counted a use, and a full save would undo it
+    await collection(PromoCode).update_one(
+        {"_id": p.id}, {"$set": p.model_dump(by_alias=True, exclude={"id", "revision_id", "used_count"})})
+    return promo_out(await _get(PromoCode, promo_id, "Promo code"))
 
 
 @router.delete("/promos/{promo_id}", status_code=204)

@@ -271,6 +271,11 @@ function Editor() {
         setOriginal(created);
         navigate(`/admin/products/${pidOf(created)}`, { replace: true });
       } else {
+        // Leave out stock the admin didn't touch: sending the number loaded when the page opened
+        // would undo any sale made while the editor was open.
+        const before = toBody(toForm(original));
+        if (body.stock === before.stock) delete body.stock;
+        if (JSON.stringify(body.variants) === JSON.stringify(before.variants)) delete body.variants;
         const updated = await updateProduct(pidOf(original), body);
         const merged = { ...original, ...body, ...(updated ?? {}) };
         setOriginal(merged);

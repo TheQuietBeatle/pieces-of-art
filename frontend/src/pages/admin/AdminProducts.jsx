@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { PackagePlus, Pencil, Star, X } from "lucide-react";
-import { fetchAdminProducts, updateProduct } from "../../api/admin";
+import { fetchAdminProducts, restockProduct } from "../../api/admin";
 import { useAdminData } from "../../hooks/useAdminData";
+import { matchesSearch } from "../../utils/search";
 import { useCategories } from "../../hooks/useCategories";
 import PageHeader from "../../components/admin/PageHeader";
 import Notice from "../../components/admin/Notice";
@@ -76,11 +77,10 @@ export default function AdminProducts() {
 
   const list = data?.list ?? [];
   const shown = useMemo(() => {
-    const term = q.trim().toLowerCase();
     return list.filter(
       (p) =>
         (!cat || p.category === cat) &&
-        (!term || `${p.name} ${p.name_ar ?? ""} ${p.sku ?? ""}`.toLowerCase().includes(term)) &&
+        matchesSearch(q, p.name, p.name_ar, p.sku) &&
         (!stockFilter || stockState(p) === stockFilter || (stockFilter === "low" && stockState(p) === "out"))
     );
   }, [list, q, cat, stockFilter]);
@@ -89,8 +89,8 @@ export default function AdminProducts() {
     [list]
   );
 
-  const onRestocked = (id, changes) => {
-    setData((d) => ({ ...d, list: d.list.map((p) => (pid(p) === id ? { ...p, ...changes } : p)) }));
+  const onRestocked = (id, updated) => {
+    setData((d) => ({ ...d, list: d.list.map((p) => (pid(p) === id ? { ...p, ...updated } : p)) }));
     setRestocking(null);
     setNotice("Stock updated.");
   };
@@ -104,7 +104,7 @@ export default function AdminProducts() {
   return (
     <>
       <PageHeader title="Products" subtitle="Manage jewelry and perfumes, Arabic copy, and separate EGP / USD prices.">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products…" className={`${pillInput} w-full sm:w-56`} />
+        <input type="search" dir="auto" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name (EN / عربي) or SKU…" aria-label="Search products" className={`${pillInput} w-full sm:w-64`} />
         <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filter by category" className={`${pillInput} font-label text-label-md`}>
           <option value="">All categories</option>
           {categories.map((c) => (
@@ -222,19 +222,18 @@ function RestockDialog({ product, onClose, onDone }) {
 
   const n = (v) => (v === "" ? 0 : Math.max(0, Math.floor(Number(v)) || 0));
   const after = rows.map((r, i) => (r.now ?? 0) + n(add[i]));
-  const total = after.reduce((a, b) => a + b, 0);
   const changed = add.some((v) => n(v) > 0);
 
   const save = async () => {
     setBusy(true);
     setErr("");
-    const changes = perVariant
-      ? { variants: variants.map((v, i) => ({ ...v, stock: v.stock == null && !n(add[i]) ? v.stock : after[i] })) }
-      : { stock: after[0] };
-    if (total > 0) changes.in_stock = true; // back on sale once there's stock again
+    // only the pieces added are sent; the server adds them to the current count
+    const body = perVariant
+      ? { variants: Object.fromEntries(variants.map((v, i) => [v.name, n(add[i])]).filter(([, k]) => k > 0)) }
+      : { add: n(add[0]) };
     try {
-      await updateProduct(pid(product), changes);
-      onDone(pid(product), changes);
+      const updated = await restockProduct(pid(product), body);
+      onDone(pid(product), updated);
     } catch (e) {
       setErr(e.message);
       setBusy(false);

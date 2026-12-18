@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     NOTIFY_EMAIL_FROM: str = "Pieces of Art <onboarding@resend.dev>"
     CALLMEBOT_API_KEY: str = ""
+    # Email through a Gmail account instead of Resend (no domain needed). SMTP_PASSWORD is a Google
+    # "app password" (16 letters), not the normal Gmail password. When SMTP_USER is set it is used first.
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_FROM_NAME: str = "Pieces of Art"
 
 
 settings = Settings()

@@ -1,8 +1,9 @@
-"""Emails to customers (Resend), sent when the order has an email address and RESEND_API_KEY is set.
+"""Emails to customers, sent when the order has an email address and an email channel is set up.
 
 - Order received: right after checkout.
 - Status updates: when the admin marks an order confirmed, shipped, delivered or cancelled.
-Sender is NOTIFY_EMAIL_FROM in .env. Resend only delivers to other people's inboxes from a domain
+Sent from the Gmail account in SMTP_USER when it is set (see notify.py). Otherwise from
+NOTIFY_EMAIL_FROM through Resend. Resend only delivers to other people's inboxes from a domain
 you verified in Resend (e.g. "Pieces of Art <orders@yourdomain.com>"); the test sender
 onboarding@resend.dev can only email your own Resend account address.
 Failures are logged and never block an order or a status change.
@@ -19,6 +20,9 @@ TEAL, INK, STONE, SAND = "#22636F", "#1C1B1A", "#66625E", "#EFEAE3"
 
 STATUS_COPY = {
     "confirmed": ("Your order is confirmed", "We've confirmed your order and we're preparing it now."),
+    "confirmed_partly": ("Your order is confirmed", "We've confirmed your order and we're preparing it now. "
+                         "Sorry, some pieces are not available right now, so they are not part of the order "
+                         "and you won't be charged for them."),
     "preparing": ("We're preparing your order", "We're preparing your pieces now and will let you know when they leave us."),
     "picked_up": ("Your order is with the courier", "The courier has picked up your order."),
     "out_for_delivery": ("Your order is out for delivery", "Your order is out for delivery today. Please keep your phone close."),
@@ -38,6 +42,11 @@ def _items_html(o: Order) -> str:
     rows = []
     for it in o.items:
         name = escape(it.name) + (f" ({escape(it.variant)})" if it.variant else "")
+        if it.state == "unavailable":
+            rows.append(f"<tr><td style='padding:6px 0;color:{STONE}'><s>{it.qty} × {name}</s> "
+                        f"<span style='font-size:12px'>(not available, not charged)</span></td>"
+                        f"<td style='padding:6px 0;text-align:right;color:{STONE}'>-</td></tr>")
+            continue
         custom = "".join(
             f"<br><span style='color:{STONE};font-size:12px'>{escape(k.replace('_', ' ').title())}: "
             + ("photo attached" if str(v).startswith(("http", "/api/")) else escape(str(v))) + "</span>"
@@ -119,7 +128,8 @@ async def email_order_received(o: Order) -> str:
 async def email_status_change(o: Order) -> str:
     if o.status not in STATUS_COPY:
         return "no email for this status"
-    title, intro = STATUS_COPY[o.status]
+    key = "confirmed_partly" if o.status == "confirmed" and any(i.state == "unavailable" for i in o.items) else o.status
+    title, intro = STATUS_COPY[key]
     if o.status in {"picked_up", "out_for_delivery", "shipped"} and o.tracking_number:
         intro += f" Tracking number: {o.tracking_number}."
     if o.status == "rejected":

@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional
 
 from beanie import PydanticObjectId
@@ -36,11 +37,9 @@ async def list_products(
         filters["material"] = {"$regex": material, "$options": "i"}
     if tag:
         filters["tags"] = tag.strip().lower()
-    if q:
-        filters["$or"] = [
-            {"name": {"$regex": q, "$options": "i"}},
-            {"name_ar": {"$regex": q, "$options": "i"}},
-        ]
+    if q and q.strip():
+        term = {"$regex": re.escape(q.strip()), "$options": "i"}  # escaped: typed text, not a pattern
+        filters["$or"] = [{"name": term}, {"name_ar": term}]
     order = {
         "newest": ["-created_at"],
         "price_asc": ["+price", "-created_at"],

@@ -18,12 +18,12 @@ function Badge({ count }) {
 const navLink =
   "font-label text-label-lg text-on-onyx hover:text-diamond-teal transition-colors duration-150";
 
-export default function Header({ onMenuOpen }) {
+export default function Header({ onMenuOpen, onSearchOpen }) {
   const wishlistCount = useShopStore((s) => s.wishlist.length);
   const cartCount = useShopStore((s) => s.cart.reduce((sum, i) => sum + i.qty, 0));
 
   return (
-    <header className="bg-onyx text-on-onyx sticky top-0 z-30 border-b border-diamond-teal/40">
+    <header className="bg-onyx text-on-onyx border-b border-diamond-teal/40">
       <div className="max-w-7xl mx-auto px-4 py-1.5 lg:px-8 lg:py-2 grid grid-cols-3 items-center">
         {/* left: hamburger on mobile, category links on desktop */}
         <div className="flex items-center">
@@ -49,7 +49,7 @@ export default function Header({ onMenuOpen }) {
 
         {/* right: icons */}
         <div className="flex items-center justify-end gap-3 lg:gap-4">
-          <button type="button" aria-label="Search" className={iconBtn}>
+          <button type="button" onClick={onSearchOpen} aria-label="Search" className={iconBtn}>
             <Search size={21} />
           </button>
           <Link to="/wishlist" aria-label="Wishlist" className={iconBtn}>

@@ -59,6 +59,8 @@ export const updateOrderStatus = (id, status) => request(`/orders/${id}`, { meth
 export const fetchAdminProducts = () => request("/products");
 export const createProduct = (data) => request("/products", { method: "POST", body: data });
 export const updateProduct = (id, data) => request(`/products/${id}`, { method: "PATCH", body: data });
+// Adds pieces with an atomic $inc on the server: { add } or { variants: { gold: 3 } }
+export const restockProduct = (id, data) => request(`/products/${id}/restock`, { method: "POST", body: data });
 export const deleteProduct = (id) => request(`/products/${id}`, { method: "DELETE" });
 
 // Upload 1-10 photos (JPG, PNG, WEBP). Resolves to [{ url, name }] in the same order.

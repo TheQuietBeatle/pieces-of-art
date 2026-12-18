@@ -14,7 +14,8 @@ from app.core.security import check_password, create_token, require_admin
 from app.models import Category, Customization, Order, Product, Variant
 from app.models.order import CLOSED_STATUSES, REJECTED_KEEP, OrderNote, OrderStatus, RejectReason, StatusChange
 from app.models.product import Section
-from app.routes.orders import adjust_promo, adjust_stock, check_stock
+from app.services.inventory import (active_items, collection, count_promo_again, release, reserve,
+                                    unclaim_promo, uses_promo)
 from app.services.customer_email import email_status_change
 from app.services.notify import whatsapp_link
 from app.services.storage import save_image
@@ -144,8 +145,10 @@ async def admin_list_products(
         filters["is_active"] = False
     elif status == "out_of_stock":
         filters["$or"] = [{"in_stock": False}, {"stock": 0}]
-    if q:
-        filters["name"] = {"$regex": q, "$options": "i"}
+    if q and q.strip():
+        term = {"$regex": re.escape(q.strip()), "$options": "i"}
+        search = [{"name": term}, {"name_ar": term}, {"sku": term}]
+        filters["$and"] = [{"$or": search}] + ([{"$or": filters.pop("$or")}] if "$or" in filters else [])
     items = await Product.find(filters).sort("-created_at").to_list()
     return [admin_product_out(p) for p in items]
 
@@ -170,13 +173,48 @@ async def admin_update_product(product_id: str, body: ProductPatch):
     changes = body.model_dump(exclude_unset=True)
     if "tags" in changes:
         changes["tags"] = clean_tags(changes["tags"] or [])
+    sent = set()
     for k, v in changes.items():
         if k in {"name", "desc", "pic", "category", "tags", "pics", "variants", "customizations",
                  "sections", "related_ids", "in_stock", "featured", "is_active"} and v is None:
             continue  # these can't be empty/null
         setattr(p, k, v)
-    await p.save()
-    return admin_product_out(p)
+        sent.add(k)
+    if sent:
+        # $set only what was sent, never the whole product: a full save would overwrite stock and
+        # sold counts that a checkout changed while the editor was open.
+        await collection(Product).update_one({"_id": p.id}, {"$set": p.model_dump(by_alias=True, include=sent)})
+    return admin_product_out(await load_product(product_id))
+
+
+class RestockIn(BaseModel):
+    add: int = Field(default=0, ge=0, le=100000)  # pieces added to the product's own stock
+    variants: Dict[str, int] = Field(default_factory=dict)  # {"gold": 3}: pieces added per option
+
+
+@router.post("/products/{product_id}/restock", response_model=AdminProductOut, dependencies=auth)
+async def admin_restock_product(product_id: str, body: RestockIn):
+    """Add pieces to stock with $inc, so a sale happening at the same moment isn't lost."""
+    p = await load_product(product_id)
+    col = collection(Product)
+    added = 0
+    for name, n in body.variants.items():
+        if n <= 0:
+            continue
+        if not any(v.name == name for v in p.variants):
+            raise HTTPException(400, f"No option called '{name}' on this product")
+        # an option whose stock wasn't counted yet starts from 0
+        await col.update_one({"_id": p.id, "variants": {"$elemMatch": {"name": name, "stock": None}}},
+                             {"$set": {"variants.$.stock": 0}})
+        await col.update_one({"_id": p.id, "variants.name": name}, {"$inc": {"variants.$.stock": n}})
+        added += n
+    if body.add > 0:
+        await col.update_one({"_id": p.id, "stock": None}, {"$set": {"stock": 0}})
+        await col.update_one({"_id": p.id}, {"$inc": {"stock": body.add}})
+        added += body.add
+    if added:
+        await col.update_one({"_id": p.id}, {"$set": {"in_stock": True}})  # back on sale
+    return admin_product_out(await load_product(product_id))
 
 
 @router.delete("/products/{product_id}", status_code=204, dependencies=auth)
@@ -277,6 +315,21 @@ async def load_order(order_id: str) -> Order:
     return o
 
 
+async def lock_order(order_id: str) -> Order:
+    """Load an order to change it. The version is bumped atomically right away, so if two changes
+    to the same order arrive together (double click, two tabs) only the first goes through and
+    the other gets a 409 instead of returning stock or counting a promo code twice."""
+    o = await load_order(order_id)
+    was = o.version or 0
+    r = await collection(Order).update_one(
+        {"_id": o.id, "version": {"$in": [0, None]} if was == 0 else was}, {"$inc": {"version": 1}}
+    )
+    if not r.matched_count:
+        raise HTTPException(409, "This order was just changed (maybe in another tab). Reload the page and try again.")
+    o.version = was + 1
+    return o
+
+
 @router.get("/orders/{order_id}", response_model=OrderOut, dependencies=auth)
 async def admin_get_order(order_id: str):
     return order_out(await load_order(order_id))
@@ -307,12 +360,16 @@ async def set_status(o: Order, status: str, background: BackgroundTasks, notify:
     """Move an order to a new status: stock/promo bookkeeping, history entry, optional email."""
     was_closed, now_closed = o.status in CLOSED_STATUSES, status in CLOSED_STATUSES
     if now_closed and not was_closed:
-        await adjust_stock(o, +1)  # give stock back, lower sold count
-        await adjust_promo(o, +1)
+        await release(active_items(o))  # give stock back, lower sold count
+        if uses_promo(o):
+            await unclaim_promo(o.promo_code)
     elif was_closed and not now_closed:
-        await check_stock(o)
-        await adjust_stock(o, -1)
-        await adjust_promo(o, -1)
+        try:
+            await reserve(active_items(o), hint="")  # atomic: 409 if a piece sold out meanwhile
+        except HTTPException as e:
+            raise HTTPException(400, "Not enough stock to reopen: " + e.detail)
+        if uses_promo(o):
+            await count_promo_again(o.promo_code)
     if status != "rejected":
         o.purge_at = None  # reopened or moved on: keep it
     o.status = status
@@ -329,7 +386,7 @@ ADMIN_NAME = "Youanna"
 
 @router.patch("/orders/{order_id}", response_model=OrderOut, dependencies=auth)
 async def admin_update_order(order_id: str, body: OrderPatch, background: BackgroundTasks):
-    o = await load_order(order_id)
+    o = await lock_order(order_id)
     sent = body.model_dump(exclude_unset=True)
     if body.tracking_number is not None:
         o.tracking_number = body.tracking_number.strip() or None
@@ -373,7 +430,7 @@ class ItemStateIn(BaseModel):
 async def admin_set_item_state(order_id: str, index: int, body: ItemStateIn, background: BackgroundTasks):
     """Confirm one piece of a pending order, or mark it unavailable. When every piece has been checked
     and at least one is confirmed, the order moves to Confirmed by itself (and the customer is emailed)."""
-    o = await load_order(order_id)
+    o = await lock_order(order_id)
     if o.status != "new":
         raise HTTPException(400, "Pieces can only be checked while the order is pending")
     if not 0 <= index < len(o.items):
@@ -382,9 +439,9 @@ async def admin_set_item_state(order_id: str, index: int, body: ItemStateIn, bac
     if it.state == body.state:
         return order_out(o)
     if body.state == "unavailable":
-        await adjust_stock(o, +1, items=[it])  # put it back on sale
+        await release([it])  # put it back on sale
     elif it.state == "unavailable":
-        await adjust_stock(o, -1, items=[it])  # reserve it again
+        await reserve([it], hint=". Restock it first.")  # take it again (409 if it sold out meanwhile)
     it.state = body.state
     recalc_totals(o)
     o.updated_at = datetime.now(timezone.utc)
@@ -406,7 +463,7 @@ class RejectIn(BaseModel):
 
 @router.post("/orders/{order_id}/reject", response_model=OrderOut, dependencies=auth)
 async def admin_reject_order(order_id: str, body: RejectIn, background: BackgroundTasks):
-    o = await load_order(order_id)
+    o = await lock_order(order_id)
     if o.status == "rejected":
         raise HTTPException(400, "This order is already rejected")
     if o.status == "delivered":
@@ -420,7 +477,7 @@ async def admin_reject_order(order_id: str, body: RejectIn, background: Backgrou
 
 @router.post("/orders/{order_id}/reopen", response_model=OrderOut, dependencies=auth)
 async def admin_reopen_order(order_id: str, background: BackgroundTasks):
-    o = await load_order(order_id)
+    o = await lock_order(order_id)
     if o.status not in CLOSED_STATUSES:
         raise HTTPException(400, "Only rejected or cancelled orders can be reopened")
     await set_status(o, "new", background, False, note="Reopened")
@@ -434,7 +491,7 @@ class PaymentIn(BaseModel):
 
 @router.post("/orders/{order_id}/payment", response_model=OrderOut, dependencies=auth)
 async def admin_order_payment(order_id: str, body: PaymentIn):
-    o = await load_order(order_id)
+    o = await lock_order(order_id)
     o.payment_status = body.status
     if body.ref:
         o.payment_ref = body.ref.strip()
@@ -451,7 +508,7 @@ class NoteIn(BaseModel):
 
 @router.post("/orders/{order_id}/notes", response_model=OrderOut, dependencies=auth)
 async def admin_order_note(order_id: str, body: NoteIn):
-    o = await load_order(order_id)
+    o = await lock_order(order_id)
     o.notes.append(OrderNote(text=body.text.strip(), by=ADMIN_NAME))
     o.updated_at = datetime.now(timezone.utc)
     await o.save()

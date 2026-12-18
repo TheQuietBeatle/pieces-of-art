@@ -9,10 +9,11 @@ from pydantic import BaseModel, Field
 
 from app.core.config import IMAGES_DIR, settings
 from app.core.rate_limit import RateLimiter
-from app.models import Counter, Customer, Order, Product, PromoCode
+from app.models import Counter, Customer, Order
 from app.models.order import StatusChange
 from app.services.customer_email import email_order_received
 from app.services.notify import notify_new_order
+from app.services.inventory import active_items, claim_promo, collection, release, reserve, unclaim_promo
 from app.services.storage import save_image
 from app.services.pricing import CartLine, PricedCart, active_offers, price_cart
 
@@ -25,11 +26,6 @@ order_limiter = RateLimiter(max_requests=5, window_seconds=300, detail="Too many
 MAX_PENDING_ORDERS_PER_PHONE = 3
 
 
-def collection(model):
-    getter = getattr(model, "get_pymongo_collection", None) or model.get_motor_collection  # Beanie 2.x / 1.x
-    return getter()
-
-
 async def next_number(key: str = "order", start: int = 1000) -> int:
     doc = await collection(Counter).find_one_and_update(
         {"key": key}, {"$inc": {"value": 1}}, upsert=True, return_document=True
@@ -38,49 +34,9 @@ async def next_number(key: str = "order", start: int = 1000) -> int:
 
 
 async def adjust_stock(order: Order, direction: int, items=None):
-    """direction -1 when an order is placed, +1 when it is cancelled.
-    Pieces marked unavailable already gave their stock back, so they are skipped unless passed in `items`."""
-    for it in items if items is not None else [i for i in order.items if i.state != "unavailable"]:
-        try:
-            p = await Product.get(PydanticObjectId(it.product_id))
-        except Exception:
-            p = None
-        if not p:
-            continue
-        p.sold_count = max(0, p.sold_count - direction * it.qty)
-        variant_tracked = False
-        for v in p.variants:
-            if v.name == it.variant and v.stock is not None:
-                v.stock = max(0, v.stock + direction * it.qty)
-                variant_tracked = True
-        if not variant_tracked and p.stock is not None:
-            p.stock = max(0, p.stock + direction * it.qty)
-        await p.save()
-
-
-async def check_stock(order: Order):
-    """Before re-reserving a closed order: 400 if a tracked option no longer has enough stock."""
-    short = []
-    for it in (i for i in order.items if i.state != "unavailable"):
-        try:
-            p = await Product.get(PydanticObjectId(it.product_id))
-        except Exception:
-            p = None
-        if not p:
-            continue
-        tracked = [v for v in p.variants if v.name == it.variant and v.stock is not None]
-        for v in tracked:
-            if v.stock < it.qty:
-                short.append(f"{it.name} ({v.name}): {v.stock} left, order needs {it.qty}")
-        if not tracked and p.stock is not None and p.stock < it.qty:
-            short.append(f"{it.name}: {p.stock} left, order needs {it.qty}")
-    if short:
-        raise HTTPException(400, "Not enough stock to reopen: " + "; ".join(short))
-
-
-async def adjust_promo(order: Order, direction: int):
-    if order.promo_code and any(d.kind == "promo" for d in order.discounts):
-        await collection(PromoCode).update_one({"code": order.promo_code}, {"$inc": {"used_count": -direction}})
+    """Kept for scripts: direction -1 takes stock (409 if short), +1 gives it back."""
+    items = items if items is not None else active_items(order)
+    await (reserve(items) if direction < 0 else release(items))
 
 
 class CartIn(BaseModel):
@@ -118,6 +74,13 @@ async def place_order(body: CheckoutIn, background: BackgroundTasks):
     if pending_count >= MAX_PENDING_ORDERS_PER_PHONE:
         raise HTTPException(429, "You already have pending orders awaiting confirmation. Please contact us or wait until they are confirmed.")
     cart = await price_cart(body.items, body.currency, body.promo_code, strict=True)
+    promo_code = cart.promo.code if cart.promo and cart.promo.valid else None
+    # Stock and the promo use are taken with atomic updates before the order exists, so two
+    # checkouts racing for the last piece (or the last use of a code) can't both succeed.
+    await reserve(cart.items)
+    if promo_code and any(d.kind == "promo" for d in cart.discounts) and not await claim_promo(promo_code):
+        await release(cart.items)
+        raise HTTPException(409, "This promo code has just been used up. Please remove it and try again.")
     order = Order(
         number=await next_number(),
         customer=body.customer,
@@ -126,16 +89,20 @@ async def place_order(body: CheckoutIn, background: BackgroundTasks):
         discount=cart.discount,
         discounts=cart.discounts,
         discount_label=" + ".join(d.label for d in cart.discounts) or None,
-        promo_code=cart.promo.code if cart.promo and cart.promo.valid else None,
+        promo_code=promo_code,
         shipping=cart.shipping,
         total=cart.total,
         currency=cart.currency,
         payment=body.payment,
         history=[StatusChange(status="new")],
     )
-    await order.insert()
-    await adjust_stock(order, -1)
-    await adjust_promo(order, -1)
+    try:
+        await order.insert()
+    except Exception:
+        await release(cart.items)
+        if promo_code and any(d.kind == "promo" for d in cart.discounts):
+            await unclaim_promo(promo_code)
+        raise
     # Sent before answering (not as a background task): on Vercel the function can be frozen
     # once the response is out, and the alerts would then never go. Failures never block the order.
     await asyncio.gather(notify_new_order(order), email_order_received(order), return_exceptions=True)

@@ -50,10 +50,21 @@ def _smtp_send(to: str, subject: str, text: str, html: str = None):
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as s:
-        s.starttls()
-        s.login(settings.SMTP_USER, settings.SMTP_PASSWORD.replace(" ", ""))
-        s.send_message(msg)
+    password = settings.SMTP_PASSWORD.replace(" ", "")
+    try:
+        # SSL on 465 first: some hosts (Vercel among them) drop STARTTLS on 587 mid-handshake
+        with smtplib.SMTP_SSL(settings.SMTP_HOST, 465, timeout=15) as s:
+            s.login(settings.SMTP_USER, password)
+            s.send_message(msg)
+    except smtplib.SMTPAuthenticationError:
+        raise
+    except Exception:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as s:
+            s.ehlo()
+            s.starttls()
+            s.ehlo()
+            s.login(settings.SMTP_USER, password)
+            s.send_message(msg)
 
 
 async def send_email(to: str, subject: str, text: str, html: str = None) -> str:
@@ -64,7 +75,7 @@ async def send_email(to: str, subject: str, text: str, html: str = None) -> str:
         except smtplib.SMTPAuthenticationError:
             return "email failed: Gmail refused the login. SMTP_PASSWORD must be a Google app password."
         except Exception as e:
-            return f"email failed: {e}"
+            return f"email failed: {type(e).__name__}: {e}"
     if not settings.RESEND_API_KEY:
         return "email off (set SMTP_USER and SMTP_PASSWORD)"
     async with httpx.AsyncClient(timeout=15) as client:

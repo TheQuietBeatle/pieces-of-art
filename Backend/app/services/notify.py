@@ -51,20 +51,30 @@ def _smtp_send(to: str, subject: str, text: str, html: str = None):
     if html:
         msg.add_alternative(html, subtype="html")
     password = settings.SMTP_PASSWORD.replace(" ", "")
+    # A fixed EHLO name: the serverless host's own name can be one Gmail hangs up on.
+    host = "pieces-of-art.vercel.app"
+    errors = []
     try:
-        # SSL on 465 first: some hosts (Vercel among them) drop STARTTLS on 587 mid-handshake
-        with smtplib.SMTP_SSL(settings.SMTP_HOST, 465, timeout=15) as s:
+        with smtplib.SMTP_SSL(settings.SMTP_HOST, 465, local_hostname=host, timeout=8) as s:
             s.login(settings.SMTP_USER, password)
             s.send_message(msg)
+            return
     except smtplib.SMTPAuthenticationError:
         raise
-    except Exception:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as s:
-            s.ehlo()
+    except Exception as e:
+        errors.append(f"465: {type(e).__name__}: {e}")
+    try:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, local_hostname=host, timeout=8) as s:
             s.starttls()
-            s.ehlo()
+            s.ehlo(host)
             s.login(settings.SMTP_USER, password)
             s.send_message(msg)
+            return
+    except smtplib.SMTPAuthenticationError:
+        raise
+    except Exception as e:
+        errors.append(f"{settings.SMTP_PORT}: {type(e).__name__}: {e}")
+    raise RuntimeError(" | ".join(errors))
 
 
 async def send_email(to: str, subject: str, text: str, html: str = None) -> str:
@@ -75,7 +85,7 @@ async def send_email(to: str, subject: str, text: str, html: str = None) -> str:
         except smtplib.SMTPAuthenticationError:
             return "email failed: Gmail refused the login. SMTP_PASSWORD must be a Google app password."
         except Exception as e:
-            return f"email failed: {type(e).__name__}: {e}"
+            return f"email failed: {e}"
     if not settings.RESEND_API_KEY:
         return "email off (set SMTP_USER and SMTP_PASSWORD)"
     async with httpx.AsyncClient(timeout=15) as client:

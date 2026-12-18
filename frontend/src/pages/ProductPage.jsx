@@ -77,7 +77,8 @@ function ProductView({ product }) {
   };
   const price = formatPrice(product, currency);
   const compareAt = formatCompareAt(product, currency);
-  const hasPrice = product.priceEGP != null;
+  // a USD-only price is enough for visitors who see USD
+  const hasPrice = product.priceEGP != null || (currency === "USD" && product.priceUSD != null);
   const isOutOfStock = product.inStock === false || availableStock === 0;
   const canBuy = hasPrice && !isOutOfStock;
 

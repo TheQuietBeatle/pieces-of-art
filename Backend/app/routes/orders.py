@@ -1,4 +1,5 @@
 """Shop side: cart pricing, checkout, customer photo upload, active offers."""
+import asyncio
 import uuid
 from typing import List, Literal, Optional
 
@@ -36,9 +37,10 @@ async def next_number(key: str = "order", start: int = 1000) -> int:
     return start + doc["value"]
 
 
-async def adjust_stock(order: Order, direction: int):
-    """direction -1 when an order is placed, +1 when it is cancelled."""
-    for it in order.items:
+async def adjust_stock(order: Order, direction: int, items=None):
+    """direction -1 when an order is placed, +1 when it is cancelled.
+    Pieces marked unavailable already gave their stock back, so they are skipped unless passed in `items`."""
+    for it in items if items is not None else [i for i in order.items if i.state != "unavailable"]:
         try:
             p = await Product.get(PydanticObjectId(it.product_id))
         except Exception:
@@ -59,7 +61,7 @@ async def adjust_stock(order: Order, direction: int):
 async def check_stock(order: Order):
     """Before re-reserving a closed order: 400 if a tracked option no longer has enough stock."""
     short = []
-    for it in order.items:
+    for it in (i for i in order.items if i.state != "unavailable"):
         try:
             p = await Product.get(PydanticObjectId(it.product_id))
         except Exception:
@@ -134,8 +136,9 @@ async def place_order(body: CheckoutIn, background: BackgroundTasks):
     await order.insert()
     await adjust_stock(order, -1)
     await adjust_promo(order, -1)
-    background.add_task(notify_new_order, order)
-    background.add_task(email_order_received, order)
+    # Sent before answering (not as a background task): on Vercel the function can be frozen
+    # once the response is out, and the alerts would then never go. Failures never block the order.
+    await asyncio.gather(notify_new_order(order), email_order_received(order), return_exceptions=True)
     return OrderCreated(id=str(order.id), number=order.number, subtotal=order.subtotal, discount=order.discount,
                         shipping=order.shipping, total=order.total, currency=order.currency)
 

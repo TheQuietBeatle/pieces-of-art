@@ -217,10 +217,34 @@ class OrderOut(BaseModel):
     whatsapp_link: str = ""  # opens a WhatsApp chat with the customer
 
 
+def customer_message(o: Order) -> str:
+    """Text pre-filled in the WhatsApp chat with the customer. Once the order is confirmed it is the
+    full confirmation (pieces, total, shipping), so the owner only has to press send."""
+    hi = f"Hi {o.customer.name}, this is Pieces of Art about your order #{o.number}."
+    if o.status != "confirmed":
+        return hi
+    cur = o.currency
+    lines = [f"Hi {o.customer.name}, your Pieces of Art order #{o.number} is confirmed ✨", ""]
+    for it in o.items:
+        name = it.name + (f" ({it.variant})" if it.variant else "")
+        if it.state == "unavailable":
+            lines.append(f"✗ {name}: sorry, not available (not charged)")
+        else:
+            lines.append(f"✓ {it.qty} x {name}")
+    lines.append("")
+    if o.discount:
+        lines.append(f"Discount: -{cur} {o.discount:g}")
+    lines.append(f"Shipping: {cur} {o.shipping:g}" if o.shipping is not None else "Shipping: we'll confirm the fee for your area")
+    lines.append(f"Total: {cur} {o.total:g}" + ("" if o.shipping is not None else " + shipping"))
+    lines.append("Payment: " + ("InstaPay" if o.payment == "instapay" else "Cash on delivery"))
+    lines.append(f"Delivering to: {o.customer.address}" + (f", {o.customer.city}" if o.customer.city else ""))
+    lines += ["", "Thank you for shopping with us!"]
+    return "\n".join(lines)
+
+
 def order_out(o: Order) -> OrderOut:
     d = o.model_dump(mode="json", exclude={"id", "revision_id"})
-    msg = f"Hi {o.customer.name}, this is Pieces of Art about your order #{o.number}."
-    return OrderOut(id=str(o.id), whatsapp_link=whatsapp_link(o.customer.phone, msg), **d)
+    return OrderOut(id=str(o.id), whatsapp_link=whatsapp_link(o.customer.phone, customer_message(o)), **d)
 
 
 @router.get("/orders", response_model=List[OrderOut], dependencies=auth)
@@ -296,7 +320,8 @@ async def set_status(o: Order, status: str, background: BackgroundTasks, notify:
     o.updated_at = datetime.now(timezone.utc)
     await o.save()
     if notify:
-        background.add_task(email_status_change, o)  # only sends if the customer gave an email
+        # awaited, not a background task: on Vercel the function may stop once the response is sent
+        await email_status_change(o)  # only sends if the customer gave an email
 
 
 ADMIN_NAME = "Youanna"
@@ -315,7 +340,7 @@ async def admin_update_order(order_id: str, body: OrderPatch, background: Backgr
             setattr(o.customer, k, v)
     if "shipping" in sent:
         o.shipping = body.shipping
-        o.total = round(o.subtotal - o.discount + (o.shipping or 0), 2)
+        recalc_totals(o)
     if body.status and body.status != o.status:
         if body.status == "rejected":
             raise HTTPException(400, "Use POST /api/admin/orders/{id}/reject to reject an order")
@@ -325,6 +350,50 @@ async def admin_update_order(order_id: str, body: OrderPatch, background: Backgr
         if body.note:
             o.notes.append(OrderNote(text=body.note, by=ADMIN_NAME))
         o.updated_at = datetime.now(timezone.utc)
+        await o.save()
+    return order_out(o)
+
+
+def recalc_totals(o: Order):
+    """Totals from the pieces still in the order (unavailable ones are left out)."""
+    kept = [it for it in o.items if it.state != "unavailable"]
+    o.subtotal = round(sum(it.price * it.qty for it in kept), 2)
+    offers = sum(it.discount for it in kept)
+    promo = sum(d.amount for d in o.discounts if d.kind == "promo")
+    o.discount = round(min(offers + promo, o.subtotal), 2)
+    o.total = round(o.subtotal - o.discount + (o.shipping or 0), 2)
+
+
+class ItemStateIn(BaseModel):
+    state: Literal["pending", "confirmed", "unavailable"]
+    notify: bool = True  # email the customer when this completes the check and the order is confirmed
+
+
+@router.post("/orders/{order_id}/items/{index}", response_model=OrderOut, dependencies=auth)
+async def admin_set_item_state(order_id: str, index: int, body: ItemStateIn, background: BackgroundTasks):
+    """Confirm one piece of a pending order, or mark it unavailable. When every piece has been checked
+    and at least one is confirmed, the order moves to Confirmed by itself (and the customer is emailed)."""
+    o = await load_order(order_id)
+    if o.status != "new":
+        raise HTTPException(400, "Pieces can only be checked while the order is pending")
+    if not 0 <= index < len(o.items):
+        raise HTTPException(404, "No such item in this order")
+    it = o.items[index]
+    if it.state == body.state:
+        return order_out(o)
+    if body.state == "unavailable":
+        await adjust_stock(o, +1, items=[it])  # put it back on sale
+    elif it.state == "unavailable":
+        await adjust_stock(o, -1, items=[it])  # reserve it again
+    it.state = body.state
+    recalc_totals(o)
+    o.updated_at = datetime.now(timezone.utc)
+    states = [i.state for i in o.items]
+    if "pending" not in states and "confirmed" in states:
+        left_out = [i.name for i in o.items if i.state == "unavailable"]
+        note = ("Not available: " + ", ".join(left_out)) if left_out else "All pieces confirmed"
+        await set_status(o, "confirmed", background, body.notify, note=note)
+    else:
         await o.save()
     return order_out(o)
 

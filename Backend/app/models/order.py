@@ -95,6 +95,9 @@ class Order(Document):
     history: List[StatusChange] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
+    # Bumped by every admin change. A change only goes through if nobody else changed the order
+    # since it was loaded (stops a double click or two open tabs from returning stock twice).
+    version: int = 0
 
     class Settings:
         name = "orders"

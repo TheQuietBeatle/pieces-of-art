@@ -6,13 +6,16 @@ import { useShopStore } from "../store/useShopStore";
 import { useProductMap } from "../hooks/useProductMap";
 import { cartTotals } from "../utils/cartTotals";
 import { useCartPricing } from "../hooks/useCartPricing";
+import { useTrackOnce } from "../hooks/useTrackOnce";
+import { trackViewCart } from "../utils/analytics";
 import PriceSummary, { PromoField, PromoMessage } from "../components/cart/PriceSummary";
 
 export default function CartPage() {
   const cart = useShopStore((s) => s.cart);
   const currency = useShopStore((s) => s.currency);
-  const { byId } = useProductMap();
+  const { byId, loading } = useProductMap();
   const { pricing } = useCartPricing();
+  useTrackOnce(!loading && cart.length > 0, () => trackViewCart(cart, byId, currency));
 
   const { subtotal, count, unpriced } = cartTotals(cart, byId, currency);
 

@@ -6,6 +6,8 @@ import { useProduct } from "../hooks/useProduct";
 import { useShopStore } from "../store/useShopStore";
 import { formatPrice, formatCompareAt } from "../utils/formatPrice";
 import { extrasFor } from "../utils/cartTotals";
+import { trackAddToCart, trackViewItem } from "../utils/analytics";
+import { useTrackOnce } from "../hooks/useTrackOnce";
 import { categoryNames, shippingText } from "../data/productData";
 import Breadcrumb from "../components/product/Breadcrumb";
 import ProductGallery from "../components/product/ProductGallery";
@@ -50,6 +52,7 @@ function ProductView({ product }) {
   const [showErrors, setShowErrors] = useState(false);
   const [added, setAdded] = useState(false);
   const [photo, setPhoto] = useState(0);
+  useTrackOnce(true, () => trackViewItem(product, currency));
 
   const images = product.images?.length ? product.images : [product.image];
 
@@ -111,6 +114,7 @@ function ProductView({ product }) {
     if (missingRequired) return setShowErrors(true);
     const customization = Object.keys(custom).length ? custom : null;
     addToCart(product.id, variant, qty, customization);
+    trackAddToCart({ product, variant, qty, customization }, currency);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };

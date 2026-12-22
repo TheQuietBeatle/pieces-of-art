@@ -22,11 +22,13 @@ import AdminProductEdit from "./pages/admin/AdminProductEdit";
 import AdminOrderDetail from "./pages/admin/AdminOrderDetail";
 import SiteLockGate from "./components/layout/SiteLockGate";
 import ScrollToTop from "./components/layout/ScrollToTop";
+import Analytics from "./components/layout/Analytics";
 
 export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <Analytics />
       <Routes>
         <Route path="admin/login" element={<AdminLogin />} />
         {/* full-page product editor (its own header, no admin sidebar) */}

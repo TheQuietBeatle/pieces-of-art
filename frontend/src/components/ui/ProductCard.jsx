@@ -4,6 +4,7 @@ import { Heart, ShoppingBag, Check } from "lucide-react";
 import { useShopStore } from "../../store/useShopStore";
 import { formatPrice, formatCompareAt } from "../../utils/formatPrice";
 import { genderOf } from "../../utils/catalog";
+import { trackAddToCart } from "../../utils/analytics";
 import { useOffers, offerFor, offerBadge } from "../../hooks/useOffers";
 
 const swatchClass = {
@@ -38,6 +39,7 @@ export default function ProductCard({ product, layout = "scroller", catalog = fa
 
   const quickAdd = () => {
     addToCart(product.id, product.variants?.[0] ?? null, 1, null);
+    trackAddToCart({ product, variant: product.variants?.[0] }, currency);
     setAdded(true);
     setTimeout(() => setAdded(false), 1500);
   };

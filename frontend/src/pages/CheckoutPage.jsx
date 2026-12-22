@@ -8,6 +8,8 @@ import { cartTotals, money, unitPrice } from "../utils/cartTotals";
 import { useCartPricing } from "../hooks/useCartPricing";
 import PriceSummary, { PromoField, PromoMessage } from "../components/cart/PriceSummary";
 import { placeOrder, uploadPhoto } from "../api/orders";
+import { useTrackOnce } from "../hooks/useTrackOnce";
+import { trackBeginCheckout, trackPurchase } from "../utils/analytics";
 
 const field =
   "w-full rounded-md border bg-white px-4 py-2.5 font-body text-body-md text-ink placeholder:text-stone outline-none focus:border-diamond-teal focus:ring-2 focus:ring-diamond-teal/30";
@@ -46,6 +48,7 @@ export default function CheckoutPage() {
   const { pricing } = useCartPricing();
   const { byId, loading } = useProductMap();
   const navigate = useNavigate();
+  useTrackOnce(!loading && cart.length > 0, () => trackBeginCheckout(cart, byId, currency));
 
   const [form, setForm] = useState({
     name: "",
@@ -125,6 +128,7 @@ export default function CheckoutPage() {
         promo_code: pricing?.promo && !pricing.promo.valid ? null : promoCode || null,
       });
       placed.current = true;
+      trackPurchase(res, cart, byId, pricing?.promo?.valid ? pricing.promo.code : null);
       navigate(`/order/${res.number ?? res.id}`, { replace: true, state: { order: res, name: form.name.trim(), payment: form.payment } });
       clearCart();
     } catch (e) {

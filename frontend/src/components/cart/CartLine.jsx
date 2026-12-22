@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import QuantitySelector from "../product/QuantitySelector";
 import { useShopStore } from "../../store/useShopStore";
 import { unitPrice, money } from "../../utils/cartTotals";
+import { trackRemoveFromCart } from "../../utils/analytics";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -50,7 +51,10 @@ export default function CartLine({ line, product }) {
           </div>
           <button
             type="button"
-            onClick={() => removeFromCart(line.key)}
+            onClick={() => {
+              removeFromCart(line.key);
+              trackRemoveFromCart({ ...line, product }, currency);
+            }}
             aria-label={`Remove ${product?.name ?? "item"}`}
             className="shrink-0 size-9 flex items-center justify-center text-stone-text hover:text-error"
           >
